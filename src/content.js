@@ -1,0 +1,370 @@
+(function () {
+  'use strict';
+
+  const MESSAGE_SOURCE = 'caro-interceptor';
+  const MAX_CACHE_SIZE = 500;
+
+  // Bounded LRU cache: Map preserves insertion order; re-insert on read/write.
+  const payloadCache = new Map();
+  let savedPostIds = new Set();
+  let minSlides = 2;
+  let scanScheduled = false;
+
+  // Track active save button states by postId so re-renders preserve UI feedback.
+  const activeStates = new Map();
+
+  function setCachedPayload(payload) {
+    if (!payload || !payload.postId) return;
+    if (payloadCache.has(payload.postId)) {
+      payloadCache.delete(payload.postId);
+    }
+    payloadCache.set(payload.postId, payload);
+    if (payloadCache.size > MAX_CACHE_SIZE) {
+      const oldestKey = payloadCache.keys().next().value;
+      payloadCache.delete(oldestKey);
+    }
+  }
+
+  function getCachedPayload(postId) {
+    if (!payloadCache.has(postId)) return null;
+    const item = payloadCache.get(postId);
+    payloadCache.delete(postId);
+    payloadCache.set(postId, item);
+    return item;
+  }
+
+  async function hydrateStorage() {
+    try {
+      const data = await chrome.storage.local.get({
+        savedPostIds: [],
+        settings: { minSlides: 2 }
+      });
+      savedPostIds = new Set(Array.isArray(data.savedPostIds) ? data.savedPostIds : []);
+      minSlides = Number(data.settings?.minSlides) === 1 ? 1 : 2;
+      scheduleScan();
+    } catch {
+      // Extension context may be invalidated during hot-reload.
+    }
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes.savedPostIds) {
+      const next = changes.savedPostIds.newValue;
+      savedPostIds = new Set(Array.isArray(next) ? next : []);
+      refreshAllButtons();
+    }
+    if (changes.settings) {
+      const nextMin = Number(changes.settings.newValue?.minSlides) === 1 ? 1 : 2;
+      if (nextMin !== minSlides) {
+        minSlides = nextMin;
+        scheduleScan();
+      }
+    }
+  });
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (!data || data.source !== MESSAGE_SOURCE || data.type !== 'CARO_PAYLOADS') {
+      return;
+    }
+    const payloads = Array.isArray(data.payloads) ? data.payloads : [];
+    for (const payload of payloads) {
+      setCachedPayload(payload);
+    }
+    if (payloads.length > 0) {
+      scheduleScan();
+    }
+  });
+
+  chrome.runtime.onMessage.addListener((message) => {
+    if (!message || message.type !== 'CARO_PROGRESS') return;
+    const { postId, state, label, error } = message;
+    if (!postId) return;
+
+    if (state === 'saved') {
+      activeStates.delete(postId);
+      savedPostIds.add(postId);
+    } else if (state === 'error') {
+      activeStates.set(postId, { state: 'error', label: '', error: error || 'Save failed' });
+    } else if (state === 'saving') {
+      activeStates.set(postId, { state: 'saving', label: label || '', error: '' });
+    } else {
+      activeStates.delete(postId);
+    }
+
+    updateButtonsForPost(postId);
+  });
+
+  /**
+   * Extract the primary tweet's postId from an <article data-testid="tweet"> element.
+   * Prioritizes the `<time>` parent status link so quoted tweet links are ignored.
+   */
+  function extractPrimaryPostId(article) {
+    const timeEl = article.querySelector('time');
+    const timeLink = timeEl ? timeEl.closest('a[href*="/status/"]') : null;
+    if (timeLink) {
+      const match = timeLink.getAttribute('href')?.match(/\/status\/(\d+)/);
+      if (match) return match[1];
+    }
+
+    // Fallback for detail view or edge layouts without <time> inside a link.
+    const statusLinks = article.querySelectorAll('a[href*="/status/"]');
+    for (const link of statusLinks) {
+      const href = link.getAttribute('href') || '';
+      const match = href.match(/\/status\/(\d+)/);
+      if (match && !link.closest('[role="link"], [data-testid="tweetText"]')) {
+        return match[1];
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Locate the main tweet's bottom action bar ([role="group"]).
+   */
+  function findActionBar(article) {
+    const groups = article.querySelectorAll('[role="group"]');
+    for (let i = groups.length - 1; i >= 0; i -= 1) {
+      const group = groups[i];
+      if (
+        group.querySelector('[data-testid="reply"], [data-testid="retweet"], [data-testid="like"], [data-testid="bookmark"]')
+      ) {
+        return group;
+      }
+    }
+    return null;
+  }
+
+  function getButtonVisualState(postId) {
+    const active = activeStates.get(postId);
+    if (active) return active;
+    if (savedPostIds.has(postId)) {
+      return { state: 'saved', label: '', error: '' };
+    }
+    return { state: 'idle', label: '', error: '' };
+  }
+
+  function createIconSvg(state) {
+    if (state === 'saving') {
+      return `
+        <svg viewBox="0 0 24 24" class="caro-icon caro-spin" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="42 18" stroke-linecap="round"></circle>
+        </svg>
+      `;
+    }
+    if (state === 'saved') {
+      return `
+        <svg viewBox="0 0 24 24" class="caro-icon" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M20.5 6.5L9 18l-5.5-5.5"></path>
+        </svg>
+      `;
+    }
+    if (state === 'error') {
+      return `
+        <svg viewBox="0 0 24 24" class="caro-icon" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"></circle>
+          <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M12 7v6m0 3.75h.01"></path>
+        </svg>
+      `;
+    }
+    // Idle: full-bleed carousel card stack with download arrow matching X sibling icon footprint
+    return `
+      <svg viewBox="0 0 24 24" class="caro-icon" aria-hidden="true">
+        <rect x="2.5" y="3" width="15" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"></rect>
+        <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M21 6.5v11.5a3 3 0 0 1-3 3H7.5"></path>
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 7.5v7.5m0 0-3-3m3 3 3-3"></path>
+      </svg>
+    `;
+  }
+
+  function applyButtonState(button, postId, payload) {
+    const { state, label, error } = getButtonVisualState(postId);
+    button.dataset.caroState = state;
+    button.className = `caro-save-btn caro-state-${state}`;
+
+    const slideCount = payload?.slideCount || 0;
+    const hasHlsOnly = Boolean(payload?.slides?.some((s) => s.requiresHls));
+    let title = slideCount ? `Save ${slideCount} slides with Caro` : 'Save carousel with Caro';
+    if (state === 'saving') {
+      title = `Saving carousel (${label || 'working'})...`;
+    } else if (state === 'saved') {
+      title = 'Saved with Caro (click to save again)';
+    } else if (state === 'error') {
+      title = `Caro error: ${error} (click to retry)`;
+    } else if (hasHlsOnly) {
+      title += ' (contains HLS-only video; .m3u8 URL will be saved to metadata)';
+    }
+
+    button.title = title;
+    button.setAttribute('aria-label', title);
+
+    const badgeText =
+      state === 'saving' && label
+        ? label
+        : state === 'idle' && slideCount > 1
+          ? String(slideCount)
+          : '';
+
+    const iconWrap = document.createElement('span');
+    iconWrap.className = 'caro-icon-wrap';
+    iconWrap.innerHTML = createIconSvg(state);
+
+    if (badgeText) {
+      const badge = document.createElement('span');
+      badge.className = 'caro-badge';
+      badge.textContent = badgeText;
+      button.replaceChildren(iconWrap, badge);
+    } else {
+      button.replaceChildren(iconWrap);
+    }
+  }
+
+  function updateButtonsForPost(postId) {
+    const payload = getCachedPayload(postId);
+    const buttons = document.querySelectorAll(`.caro-save-btn[data-caro-post-id="${postId}"]`);
+    for (const btn of buttons) {
+      applyButtonState(btn, postId, payload);
+    }
+  }
+
+  function refreshAllButtons() {
+    const buttons = document.querySelectorAll('.caro-save-btn[data-caro-post-id]');
+    for (const btn of buttons) {
+      const postId = btn.dataset.caroPostId;
+      const payload = getCachedPayload(postId);
+      applyButtonState(btn, postId, payload);
+    }
+  }
+
+  async function handleSaveClick(event, postId) {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const currentState = getButtonVisualState(postId).state;
+    if (currentState === 'saving') return;
+
+    if (currentState === 'saved') {
+      const proceed = window.confirm('This post was already saved by Caro. Save it again?');
+      if (!proceed) return;
+    }
+
+    const payload = getCachedPayload(postId);
+    if (!payload) {
+      activeStates.set(postId, {
+        state: 'error',
+        label: '',
+        error: 'Carousel metadata expired from cache; scroll or reload post.'
+      });
+      updateButtonsForPost(postId);
+      return;
+    }
+
+    activeStates.set(postId, { state: 'saving', label: `0/${payload.slideCount}`, error: '' });
+    updateButtonsForPost(postId);
+
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: 'CARO_SAVE_POST',
+        payload
+      });
+
+      if (!response || !response.ok) {
+        throw new Error(response?.error || 'Unknown extension error');
+      }
+
+      activeStates.delete(postId);
+      savedPostIds.add(postId);
+      updateButtonsForPost(postId);
+    } catch (err) {
+      activeStates.set(postId, {
+        state: 'error',
+        label: '',
+        error: err?.message || 'Save failed'
+      });
+      updateButtonsForPost(postId);
+    }
+  }
+
+  function syncActionBarSizing(actionBar, slot) {
+    const siblingBtn = actionBar.querySelector(
+      'button[data-testid="bookmark"], button[data-testid="like"], button[data-testid="reply"], button'
+    );
+    if (!siblingBtn) return;
+
+    const btnRect = siblingBtn.getBoundingClientRect();
+    if (btnRect.height >= 28 && btnRect.height <= 48) {
+      slot.style.setProperty('--caro-btn-size', `${Math.round(btnRect.height)}px`);
+    }
+
+    const siblingSvg = siblingBtn.querySelector('svg');
+    if (siblingSvg) {
+      const svgRect = siblingSvg.getBoundingClientRect();
+      if (svgRect.height >= 16 && svgRect.height <= 28) {
+        slot.style.setProperty('--caro-icon-size', `${svgRect.height}px`);
+      }
+    }
+  }
+
+  function injectButtons() {
+    scanScheduled = false;
+    const articles = document.querySelectorAll('article[data-testid="tweet"]');
+
+    for (const article of articles) {
+      const postId = extractPrimaryPostId(article);
+      if (!postId) continue;
+
+      const payload = getCachedPayload(postId);
+      const existingBtn = article.querySelector('.caro-save-btn');
+
+      if (!payload || payload.slideCount < minSlides) {
+        if (existingBtn) {
+          existingBtn.closest('.caro-action-slot')?.remove();
+        }
+        continue;
+      }
+
+      if (existingBtn) {
+        if (existingBtn.dataset.caroPostId !== postId) {
+          existingBtn.dataset.caroPostId = postId;
+          applyButtonState(existingBtn, postId, payload);
+        }
+        continue;
+      }
+
+      const actionBar = findActionBar(article);
+      if (!actionBar) continue;
+
+      const slot = document.createElement('div');
+      slot.className = 'caro-action-slot';
+      syncActionBarSizing(actionBar, slot);
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.caroPostId = postId;
+      applyButtonState(button, postId, payload);
+      button.addEventListener('click', (e) => handleSaveClick(e, button.dataset.caroPostId));
+
+      slot.appendChild(button);
+      actionBar.appendChild(slot);
+    }
+  }
+
+  function scheduleScan() {
+    if (scanScheduled) return;
+    scanScheduled = true;
+    requestAnimationFrame(injectButtons);
+  }
+
+  const observer = new MutationObserver(() => {
+    scheduleScan();
+  });
+
+  observer.observe(document.documentElement, {
+    childList: true,
+    subtree: true
+  });
+
+  hydrateStorage();
+})();

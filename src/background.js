@@ -1,0 +1,307 @@
+const DEFAULT_SETTINGS = {
+  downloadMode: 'subfolder', // 'subfolder' | 'zip'
+  includeMetadata: true,
+  baseFolder: 'X_Carousels',
+  minSlides: 2,
+  syncMode: 'local', // 'local' | 'cloud' | 'both'
+  apiUrl: '',
+  apiKey: ''
+};
+
+// Track blob URLs created in offscreen document so we revoke them after download completes.
+const pendingBlobDownloads = new Map();
+// Ensure Chrome preserves Caro's author/post subfolder path during filename determination.
+const expectedPathsByUrl = new Map();
+
+function sanitizePathSegment(value, fallback = 'item') {
+  const cleaned = String(value || '')
+    .trim()
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+    .replace(/\.+$/g, '');
+  return cleaned || fallback;
+}
+
+function padSlideIndex(index, total) {
+  const width = Math.max(2, String(total).length);
+  return String(index).padStart(width, '0');
+}
+
+function buildSlideFilename(slide, total) {
+  const ext = sanitizePathSegment(slide.extension || 'bin', 'bin');
+  return `${padSlideIndex(slide.index, total)}.${ext}`;
+}
+
+async function getSettings() {
+  const stored = await chrome.storage.local.get({ settings: DEFAULT_SETTINGS });
+  return { ...DEFAULT_SETTINGS, ...(stored.settings || {}) };
+}
+
+async function markPostSaved(postId) {
+  const data = await chrome.storage.local.get({ savedPostIds: [] });
+  const set = new Set(Array.isArray(data.savedPostIds) ? data.savedPostIds : []);
+  set.add(postId);
+  await chrome.storage.local.set({ savedPostIds: Array.from(set) });
+}
+
+function notifyTabProgress(tabId, postId, state, label = '', error = '') {
+  if (typeof tabId !== 'number') return;
+  chrome.tabs
+    .sendMessage(tabId, {
+      type: 'CARO_PROGRESS',
+      postId,
+      state,
+      label,
+      error
+    })
+    .catch(() => {});
+}
+
+function downloadViaChrome(options) {
+  if (options?.url && options?.filename) {
+    expectedPathsByUrl.set(options.url, options.filename);
+    setTimeout(() => expectedPathsByUrl.delete(options.url), 30000);
+  }
+  return new Promise((resolve, reject) => {
+    chrome.downloads.download(options, (downloadId) => {
+      if (chrome.runtime.lastError) {
+        if (options?.url) expectedPathsByUrl.delete(options.url);
+        reject(new Error(chrome.runtime.lastError.message));
+      } else if (!downloadId) {
+        if (options?.url) expectedPathsByUrl.delete(options.url);
+        reject(new Error('Chrome did not start download'));
+      } else {
+        resolve(downloadId);
+      }
+    });
+  });
+}
+
+let offscreenCreating = null;
+
+async function ensureOffscreenDocument() {
+  const existing = await chrome.offscreen.hasDocument();
+  if (existing) return;
+  if (!offscreenCreating) {
+    offscreenCreating = chrome.offscreen
+      .createDocument({
+        url: 'offscreen/offscreen.html',
+        reasons: ['BLOBS'],
+        justification: 'Build ZIP archives from fetched media blobs and create downloadable object URLs.'
+      })
+      .finally(() => {
+        offscreenCreating = null;
+      });
+  }
+  await offscreenCreating;
+}
+
+async function saveSubfolderMode(payload, settings, tabId) {
+  const base = sanitizePathSegment(settings.baseFolder, 'X_Carousels');
+  const handle = sanitizePathSegment(payload.author?.handle, 'unknown');
+  const postId = sanitizePathSegment(payload.postId, 'post');
+  const folderPrefix = `${base}/${handle}/${postId}`;
+
+  const downloadableSlides = payload.slides.filter((s) => !s.requiresHls && s.url);
+  const total = downloadableSlides.length;
+
+  const CONCURRENCY = 3;
+  let completed = 0;
+  let nextIdx = 0;
+
+  async function downloadWorker() {
+    while (nextIdx < downloadableSlides.length) {
+      const slide = downloadableSlides[nextIdx];
+      nextIdx += 1;
+
+      const filename = `${folderPrefix}/${buildSlideFilename(slide, payload.slideCount)}`;
+      await downloadViaChrome({
+        url: slide.url,
+        filename,
+        conflictAction: 'uniquify',
+        saveAs: false
+      });
+
+      completed += 1;
+      notifyTabProgress(tabId, payload.postId, 'saving', `${completed}/${total}`);
+    }
+  }
+
+  if (total > 0) {
+    const workers = [];
+    for (let i = 0; i < Math.min(CONCURRENCY, total); i += 1) {
+      workers.push(downloadWorker());
+    }
+    await Promise.all(workers);
+  }
+
+  if (settings.includeMetadata) {
+    const jsonString = JSON.stringify(payload, null, 2);
+    const dataUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonString)}`;
+    await downloadViaChrome({
+      url: dataUrl,
+      filename: `${folderPrefix}/metadata.json`,
+      conflictAction: 'uniquify',
+      saveAs: false
+    });
+  }
+
+  if (total === 0 && payload.slides.some((s) => s.requiresHls)) {
+    throw new Error('Only HLS (.m3u8) video found; metadata.json saved with stream URL.');
+  }
+}
+
+async function saveZipMode(payload, settings, tabId) {
+  const downloadable = payload.slides.filter((s) => !s.requiresHls && s.url);
+  if (downloadable.length === 0) {
+    if (payload.slides.some((s) => s.requiresHls)) {
+      throw new Error('Only HLS (.m3u8) video found; switch to Subfolder mode with metadata.json to save stream URL.');
+    }
+    throw new Error('No downloadable media slides found in this post.');
+  }
+
+  await ensureOffscreenDocument();
+
+  const base = sanitizePathSegment(settings.baseFolder, 'X_Carousels');
+  const handle = sanitizePathSegment(payload.author?.handle, 'unknown');
+  const postId = sanitizePathSegment(payload.postId, 'post');
+
+  const slidesWithNames = payload.slides.map((slide) => ({
+    ...slide,
+    filename: buildSlideFilename(slide, payload.slideCount)
+  }));
+
+  const metadataJson = settings.includeMetadata ? JSON.stringify(payload, null, 2) : '';
+
+  const response = await chrome.runtime.sendMessage({
+    target: 'offscreen',
+    type: 'CARO_BUILD_ZIP',
+    postId: payload.postId,
+    tabId,
+    slides: slidesWithNames,
+    metadataJson
+  });
+
+  if (!response || !response.ok || !response.blobUrl) {
+    throw new Error(response?.error || 'Failed to build ZIP archive');
+  }
+
+  const downloadId = await downloadViaChrome({
+    url: response.blobUrl,
+    filename: `${base}/${handle}/${postId}.zip`,
+    conflictAction: 'uniquify',
+    saveAs: false
+  });
+
+  pendingBlobDownloads.set(downloadId, response.blobUrl);
+}
+
+async function syncToCloud(payload, settings) {
+  const rawUrl = (settings.apiUrl || '').trim();
+  if (!rawUrl) {
+    throw new Error('Cloud API URL is not configured in Caro settings.');
+  }
+
+  const endpoint = rawUrl.endsWith('/api/carousels')
+    ? rawUrl
+    : `${rawUrl.replace(/\/+$/, '')}/api/carousels`;
+
+  const headers = {
+    'Content-Type': 'application/json'
+  };
+  if (settings.apiKey) {
+    headers['Authorization'] = `Bearer ${settings.apiKey}`;
+    headers['X-API-Key'] = settings.apiKey;
+  }
+
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload)
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`Cloud sync failed (${response.status}): ${errText || response.statusText}`);
+  }
+}
+
+chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+  if (!item || item.byExtensionId !== chrome.runtime.id) return;
+  const expected = expectedPathsByUrl.get(item.url);
+  if (!expected) return;
+  expectedPathsByUrl.delete(item.url);
+  suggest({ filename: expected, conflictAction: 'uniquify' });
+});
+
+chrome.downloads.onChanged.addListener((delta) => {
+  if (!delta || !delta.id || !pendingBlobDownloads.has(delta.id)) return;
+  const state = delta.state?.current;
+  if (state === 'complete' || state === 'interrupted') {
+    const blobUrl = pendingBlobDownloads.get(delta.id);
+    pendingBlobDownloads.delete(delta.id);
+    chrome.runtime
+      .sendMessage({
+        target: 'offscreen',
+        type: 'CARO_REVOKE_BLOB_URL',
+        blobUrl
+      })
+      .catch(() => {});
+  }
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message) return false;
+
+  if (message.type === 'CARO_ZIP_PROGRESS') {
+    const label = message.label || `${message.done}/${message.total}`;
+    notifyTabProgress(message.tabId, message.postId, 'saving', label);
+    return false;
+  }
+
+  if (message.type === 'CARO_SAVE_POST') {
+    const tabId = sender?.tab?.id;
+    const rawPayload = message.payload;
+
+    (async () => {
+      try {
+        if (!rawPayload || !rawPayload.postId || !Array.isArray(rawPayload.slides)) {
+          throw new Error('Invalid carousel payload');
+        }
+
+        const settings = await getSettings();
+        const payload = {
+          ...rawPayload,
+          savedAt: new Date().toISOString()
+        };
+
+        const doLocal = settings.syncMode === 'local' || settings.syncMode === 'both';
+        const doCloud = settings.syncMode === 'cloud' || settings.syncMode === 'both';
+
+        if (doLocal) {
+          if (settings.downloadMode === 'zip') {
+            await saveZipMode(payload, settings, tabId);
+          } else {
+            await saveSubfolderMode(payload, settings, tabId);
+          }
+        }
+
+        if (doCloud) {
+          notifyTabProgress(tabId, payload.postId, 'saving', 'Sync');
+          await syncToCloud(payload, settings);
+        }
+
+        await markPostSaved(payload.postId);
+        notifyTabProgress(tabId, payload.postId, 'saved');
+        sendResponse({ ok: true });
+      } catch (err) {
+        const errMsg = err?.message || 'Save failed';
+        notifyTabProgress(tabId, rawPayload?.postId, 'error', '', errMsg);
+        sendResponse({ ok: false, error: errMsg });
+      }
+    })();
+
+    return true;
+  }
+
+  return false;
+});

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Caro Settings</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div class="brand">
+        <img src="../icons/icon48.png" alt="Caro icon" class="logo" />
+        <div>
+          <h1>Caro</h1>
+          <p class="subtitle">X Carousel Saver</p>
+        </div>
+      </div>
+      <div class="stat-pill" title="Posts marked as saved in local history">
+        <span id="savedCount">0</span> saved
+      </div>
+    </header>
+
+    <form id="settingsForm" class="form">
+      <section class="card">
+        <h2>Phase 1 · Local Downloads</h2>
+
+        <label class="field">
+          <span>Download Mode</span>
+          <select id="downloadMode" name="downloadMode">
+            <option value="subfolder">Individual Files in Subfolder</option>
+            <option value="zip">Single .zip Archive</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Base Folder (inside Downloads/)</span>
+          <input id="baseFolder" name="baseFolder" type="text" placeholder="X_Carousels" />
+        </label>
+
+        <label class="field">
+          <span>Minimum Media Slides</span>
+          <select id="minSlides" name="minSlides">
+            <option value="2">Carousels only (2+ slides)</option>
+            <option value="1">All media posts (1+ slide)</option>
+          </select>
+        </label>
+
+        <label class="toggle">
+          <input id="includeMetadata" name="includeMetadata" type="checkbox" />
+          <span>Include <code>metadata.json</code> sidecar</span>
+        </label>
+
+        <p class="hint">
+          Tip: Disable Chrome's <em>"Ask where to save each file before downloading"</em> when using Subfolder mode.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>Phase 2 · Cloud Sync (Optional)</h2>
+
+        <label class="field">
+          <span>Save Destination</span>
+          <select id="syncMode" name="syncMode">
+            <option value="local">Local Only</option>
+            <option value="both">Local + Cloud</option>
+            <option value="cloud">Cloud Only</option>
+          </select>
+        </label>
+
+        <div id="cloudFields" class="cloud-fields">
+          <label class="field">
+            <span>Backend API Endpoint URL</span>
+            <input id="apiUrl" name="apiUrl" type="url" placeholder="https://api.example.com/api/carousels" />
+          </label>
+
+          <label class="field">
+            <span>Personal API Key</span>
+            <input id="apiKey" name="apiKey" type="password" placeholder="Bearer / X-API-Key" />
+          </label>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button type="submit" class="btn-primary">Save Settings</button>
+        <button type="button" id="clearHistoryBtn" class="btn-secondary">Clear History</button>
+      </div>
+
+      <p id="statusMsg" class="status" role="status" aria-live="polite"></p>
+    </form>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

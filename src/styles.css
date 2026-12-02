@@ -1,0 +1,90 @@
+.caro-action-slot {
+  --caro-icon-size: 20px;
+  --caro-btn-size: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 2px;
+  flex-shrink: 0;
+}
+
+.caro-save-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: var(--caro-btn-size);
+  min-width: var(--caro-btn-size);
+  padding: 0 8px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: rgb(113, 118, 123);
+  cursor: pointer;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.caro-save-btn:hover {
+  background-color: rgba(29, 155, 240, 0.12);
+  color: rgb(29, 155, 240);
+}
+
+.caro-save-btn.caro-state-saving {
+  color: rgb(29, 155, 240);
+  cursor: wait;
+}
+
+.caro-save-btn.caro-state-saved {
+  color: rgb(0, 186, 124);
+}
+
+.caro-save-btn.caro-state-saved:hover {
+  background-color: rgba(0, 186, 124, 0.12);
+  color: rgb(0, 186, 124);
+}
+
+.caro-save-btn.caro-state-error {
+  color: rgb(244, 33, 46);
+}
+
+.caro-save-btn.caro-state-error:hover {
+  background-color: rgba(244, 33, 46, 0.12);
+  color: rgb(244, 33, 46);
+}
+
+.caro-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--caro-icon-size);
+  height: var(--caro-icon-size);
+}
+
+.caro-icon {
+  width: var(--caro-icon-size);
+  height: var(--caro-icon-size);
+  display: block;
+}
+
+.caro-badge {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.caro-spin {
+  animation: caro-rotate 0.9s linear infinite;
+}
+
+@keyframes caro-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
