@@ -20,7 +20,7 @@
 ## Quick Start (Unpacked)
 
 1. Open `chrome://extensions` in Chrome, Brave, or Edge and enable **Developer mode**.
-2. Click **Load unpacked** and select this repository folder (`/Users/phalla/Documents/codes/caro`).
+2. Click **Load unpacked** and select the cloned `caro` project root directory.
 3. Open `https://x.com` — qualifying posts show the Caro download button in their bottom action bar.
 
 > **Tip:** For Subfolder mode, disable Chrome's *"Ask where to save each file before downloading"* in `chrome://settings/downloads` (or switch to **ZIP Archive** in the Caro popup).
