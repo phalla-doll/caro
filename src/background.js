@@ -12,6 +12,7 @@ const DEFAULT_SETTINGS = {
 const pendingBlobDownloads = new Map();
 // Ensure Chrome preserves Caro's author/post subfolder path during filename determination.
 const expectedPathsByUrl = new Map();
+let activeZipBuilds = 0;
 
 function sanitizePathSegment(value, fallback = 'item') {
   const cleaned = String(value || '')
@@ -172,14 +173,20 @@ async function saveZipMode(payload, settings, tabId) {
 
   const metadataJson = settings.includeMetadata ? JSON.stringify(payload, null, 2) : '';
 
-  const response = await chrome.runtime.sendMessage({
-    target: 'offscreen',
-    type: 'CARO_BUILD_ZIP',
-    postId: payload.postId,
-    tabId,
-    slides: slidesWithNames,
-    metadataJson
-  });
+  activeZipBuilds += 1;
+  let response;
+  try {
+    response = await chrome.runtime.sendMessage({
+      target: 'offscreen',
+      type: 'CARO_BUILD_ZIP',
+      postId: payload.postId,
+      tabId,
+      slides: slidesWithNames,
+      metadataJson
+    });
+  } finally {
+    activeZipBuilds -= 1;
+  }
 
   if (!response || !response.ok || !response.blobUrl) {
     throw new Error(response?.error || 'Failed to build ZIP archive');
@@ -245,7 +252,12 @@ chrome.downloads.onChanged.addListener((delta) => {
         type: 'CARO_REVOKE_BLOB_URL',
         blobUrl
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (activeZipBuilds === 0 && pendingBlobDownloads.size === 0) {
+          chrome.offscreen.closeDocument().catch(() => {});
+        }
+      });
   }
 });
 
@@ -260,10 +272,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'CARO_SAVE_POST') {
     const tabId = sender?.tab?.id;
+    const senderUrl = sender?.tab?.url || '';
     const rawPayload = message.payload;
 
     (async () => {
       try {
+        if (!senderUrl.startsWith('https://x.com/')) {
+          throw new Error('Caro only accepts saves from x.com tabs.');
+        }
         if (!rawPayload || !rawPayload.postId || !Array.isArray(rawPayload.slides)) {
           throw new Error('Invalid carousel payload');
         }

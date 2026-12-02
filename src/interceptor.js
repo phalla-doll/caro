@@ -1,6 +1,10 @@
 (function () {
   'use strict';
 
+  if (window.location.hostname !== 'x.com') {
+    return;
+  }
+
   if (window.__CARO_INTERCEPTOR_INSTALLED__) {
     return;
   }

@@ -15,7 +15,6 @@
   ],
   "host_permissions": [
     "https://x.com/*",
-    "https://twitter.com/*",
     "https://*.twimg.com/*"
   ],
   "optional_host_permissions": [
@@ -38,8 +37,7 @@
   "content_scripts": [
     {
       "matches": [
-        "https://x.com/*",
-        "https://twitter.com/*"
+        "https://x.com/*"
       ],
       "js": [
         "src/graphql-parser.js",
@@ -50,8 +48,7 @@
     },
     {
       "matches": [
-        "https://x.com/*",
-        "https://twitter.com/*"
+        "https://x.com/*"
       ],
       "js": [
         "src/content.js"

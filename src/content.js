@@ -1,6 +1,10 @@
 (function () {
   'use strict';
 
+  if (window.location.hostname !== 'x.com') {
+    return;
+  }
+
   const MESSAGE_SOURCE = 'caro-interceptor';
   const MAX_CACHE_SIZE = 500;
 

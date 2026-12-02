@@ -175,7 +175,7 @@ Downloads/
 * `downloads` — Saves slides, `metadata.json`, and `.zip` archives into Chrome's Downloads directory and preserves `{baseFolder}/{handle}/{postId}` paths via `onDeterminingFilename`.
 * `storage` — Persists user settings and `savedPostIds` checkmark history in `chrome.storage.local`.
 * `offscreen` — Runs an Offscreen Document so `URL.createObjectURL(zipBlob)` works reliably in MV3.
-* `host_permissions` (`x.com`, `twitter.com`, `*.twimg.com`) — Enables content script injection and CORS-free media fetching for ZIP packaging.
+* `host_permissions` (`https://x.com/*`, `https://*.twimg.com/*`) — Restricts script injection strictly to `x.com` tabs and enables CORS-free media fetching for ZIP packaging.
 * `optional_host_permissions` (`https://*/*`, `http://localhost/*`) — Requested on demand only when configuring a Phase 2 Cloud Sync API endpoint.
 
 ---
