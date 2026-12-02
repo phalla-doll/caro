@@ -253,6 +253,19 @@
     };
   }
 
+  const SKIP_WALK_KEYS = new Set([
+    'extended_entities',
+    'entities',
+    'ext_views',
+    'clientEventInfo',
+    'feedbackInfo',
+    'user_results',
+    'mediaStats',
+    'unmention_data',
+    'edit_control',
+    'views'
+  ]);
+
   /**
    * Recursively traverse an arbitrary X GraphQL response object and extract all unique
    * post payloads, keeping nested quoted/retweeted tweets paired with their own IDs & authors.
@@ -296,9 +309,9 @@
       const keys = Object.keys(node);
       for (let i = 0; i < keys.length; i += 1) {
         const key = keys[i];
-        // Skip deeply repetitive media sub-trees once candidate tweet is handled,
-        // while still descending into nested tweet containers like quoted_status_result.
-        if (key === 'extended_entities' || key === 'entities' || key === 'ext_views') {
+        // Skip non-tweet subtrees once candidate tweet is handled, while still descending into
+        // nested tweet containers like quoted_status_result / retweeted_status_result.
+        if (SKIP_WALK_KEYS.has(key)) {
           continue;
         }
         walk(node[key]);

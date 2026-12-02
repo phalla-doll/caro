@@ -8,7 +8,8 @@
   const payloadCache = new Map();
   let savedPostIds = new Set();
   let minSlides = 2;
-  let scanScheduled = false;
+  let scanTimerId = null;
+  let scanRafId = null;
 
   // Track active save button states by postId so re-renders preserve UI feedback.
   const activeStates = new Map();
@@ -23,6 +24,10 @@
       const oldestKey = payloadCache.keys().next().value;
       payloadCache.delete(oldestKey);
     }
+  }
+
+  function peekCachedPayload(postId) {
+    return payloadCache.get(postId) || null;
   }
 
   function getCachedPayload(postId) {
@@ -41,7 +46,7 @@
       });
       savedPostIds = new Set(Array.isArray(data.savedPostIds) ? data.savedPostIds : []);
       minSlides = Number(data.settings?.minSlides) === 1 ? 1 : 2;
-      scheduleScan();
+      scheduleScan(true);
     } catch {
       // Extension context may be invalidated during hot-reload.
     }
@@ -58,7 +63,7 @@
       const nextMin = Number(changes.settings.newValue?.minSlides) === 1 ? 1 : 2;
       if (nextMin !== minSlides) {
         minSlides = nextMin;
-        scheduleScan();
+        scheduleScan(true);
       }
     }
   });
@@ -74,7 +79,7 @@
       setCachedPayload(payload);
     }
     if (payloads.length > 0) {
-      scheduleScan();
+      scheduleScan(true);
     }
   });
 
@@ -222,7 +227,7 @@
   }
 
   function updateButtonsForPost(postId) {
-    const payload = getCachedPayload(postId);
+    const payload = peekCachedPayload(postId);
     const buttons = document.querySelectorAll(`.caro-save-btn[data-caro-post-id="${postId}"]`);
     for (const btn of buttons) {
       applyButtonState(btn, postId, payload);
@@ -233,7 +238,7 @@
     const buttons = document.querySelectorAll('.caro-save-btn[data-caro-post-id]');
     for (const btn of buttons) {
       const postId = btn.dataset.caroPostId;
-      const payload = getCachedPayload(postId);
+      const payload = peekCachedPayload(postId);
       applyButtonState(btn, postId, payload);
     }
   }
@@ -287,48 +292,58 @@
     }
   }
 
-  function syncActionBarSizing(actionBar, slot) {
+  function readActionBarSizing(actionBar) {
     const siblingBtn = actionBar.querySelector(
       'button[data-testid="bookmark"], button[data-testid="like"], button[data-testid="reply"], button'
     );
-    if (!siblingBtn) return;
+    if (!siblingBtn) return null;
+
+    let btnSize = null;
+    let iconSize = null;
 
     const btnRect = siblingBtn.getBoundingClientRect();
     if (btnRect.height >= 28 && btnRect.height <= 48) {
-      slot.style.setProperty('--caro-btn-size', `${Math.round(btnRect.height)}px`);
+      btnSize = `${Math.round(btnRect.height)}px`;
     }
 
     const siblingSvg = siblingBtn.querySelector('svg');
     if (siblingSvg) {
       const svgRect = siblingSvg.getBoundingClientRect();
       if (svgRect.height >= 16 && svgRect.height <= 28) {
-        slot.style.setProperty('--caro-icon-size', `${svgRect.height}px`);
+        iconSize = `${svgRect.height}px`;
       }
     }
+
+    return { btnSize, iconSize };
   }
 
   function injectButtons() {
-    scanScheduled = false;
-    const articles = document.querySelectorAll('article[data-testid="tweet"]');
+    scanRafId = null;
+    if (payloadCache.size === 0) return;
 
+    const articles = document.querySelectorAll('article[data-testid="tweet"]');
+    const toRemove = [];
+    const toRecycle = [];
+    const toInsert = [];
+
+    // Pass 1: Read DOM and layout measurements without mutating DOM (avoids forced reflows).
     for (const article of articles) {
       const postId = extractPrimaryPostId(article);
       if (!postId) continue;
 
-      const payload = getCachedPayload(postId);
+      const payload = peekCachedPayload(postId);
       const existingBtn = article.querySelector('.caro-save-btn');
 
       if (!payload || payload.slideCount < minSlides) {
         if (existingBtn) {
-          existingBtn.closest('.caro-action-slot')?.remove();
+          toRemove.push(existingBtn.closest('.caro-action-slot'));
         }
         continue;
       }
 
       if (existingBtn) {
         if (existingBtn.dataset.caroPostId !== postId) {
-          existingBtn.dataset.caroPostId = postId;
-          applyButtonState(existingBtn, postId, payload);
+          toRecycle.push({ existingBtn, postId, payload });
         }
         continue;
       }
@@ -336,9 +351,29 @@
       const actionBar = findActionBar(article);
       if (!actionBar) continue;
 
+      const sizing = readActionBarSizing(actionBar);
+      toInsert.push({ actionBar, postId, payload, sizing });
+    }
+
+    // Pass 2: Apply all DOM mutations in a single batch.
+    for (const slot of toRemove) {
+      slot?.remove();
+    }
+
+    for (const { existingBtn, postId, payload } of toRecycle) {
+      existingBtn.dataset.caroPostId = postId;
+      applyButtonState(existingBtn, postId, payload);
+    }
+
+    for (const { actionBar, postId, payload, sizing } of toInsert) {
       const slot = document.createElement('div');
       slot.className = 'caro-action-slot';
-      syncActionBarSizing(actionBar, slot);
+      if (sizing?.btnSize) {
+        slot.style.setProperty('--caro-btn-size', sizing.btnSize);
+      }
+      if (sizing?.iconSize) {
+        slot.style.setProperty('--caro-icon-size', sizing.iconSize);
+      }
 
       const button = document.createElement('button');
       button.type = 'button';
@@ -351,14 +386,51 @@
     }
   }
 
-  function scheduleScan() {
-    if (scanScheduled) return;
-    scanScheduled = true;
-    requestAnimationFrame(injectButtons);
+  function scheduleScan(immediate = false) {
+    if (immediate) {
+      if (scanTimerId !== null) {
+        clearTimeout(scanTimerId);
+        scanTimerId = null;
+      }
+      if (scanRafId === null) {
+        scanRafId = requestAnimationFrame(injectButtons);
+      }
+      return;
+    }
+
+    if (scanTimerId !== null || scanRafId !== null) return;
+    scanTimerId = setTimeout(() => {
+      scanTimerId = null;
+      scanRafId = requestAnimationFrame(injectButtons);
+    }, 80);
   }
 
-  const observer = new MutationObserver(() => {
-    scheduleScan();
+  function hasRelevantMutations(mutations) {
+    for (let i = 0; i < mutations.length; i += 1) {
+      const m = mutations[i];
+      if (!m.addedNodes || m.addedNodes.length === 0) continue;
+      const target = m.target;
+      if (
+        target instanceof Element &&
+        (target.closest('.caro-action-slot') || target.closest('[data-testid="videoPlayer"]'))
+      ) {
+        continue;
+      }
+      for (let j = 0; j < m.addedNodes.length; j += 1) {
+        const node = m.addedNodes[j];
+        if (node.nodeType === 1 && !node.classList?.contains('caro-action-slot')) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  const observer = new MutationObserver((mutations) => {
+    if (payloadCache.size === 0) return;
+    if (hasRelevantMutations(mutations)) {
+      scheduleScan(false);
+    }
   });
 
   observer.observe(document.documentElement, {

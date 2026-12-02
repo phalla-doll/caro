@@ -1,23 +1,71 @@
 (function (root) {
   'use strict';
 
-  const CRC_TABLE = (() => {
-    const table = new Uint32Array(256);
+  // Slicing-by-8 CRC-32 tables (8 KB) for ~5x faster hashing on large MP4 buffers.
+  const CRC_TABLES = (() => {
+    const tables = Array.from({ length: 8 }, () => new Uint32Array(256));
+    const t0 = tables[0];
     for (let i = 0; i < 256; i += 1) {
       let c = i;
       for (let k = 0; k < 8; k += 1) {
         c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
       }
-      table[i] = c >>> 0;
+      t0[i] = c >>> 0;
     }
-    return table;
+    for (let t = 1; t < 8; t += 1) {
+      const prev = tables[t - 1];
+      const curr = tables[t];
+      for (let i = 0; i < 256; i += 1) {
+        curr[i] = (prev[i] >>> 8) ^ t0[prev[i] & 0xff];
+      }
+    }
+    return tables;
   })();
 
   function crc32(bytes) {
+    const t0 = CRC_TABLES[0];
+    const t1 = CRC_TABLES[1];
+    const t2 = CRC_TABLES[2];
+    const t3 = CRC_TABLES[3];
+    const t4 = CRC_TABLES[4];
+    const t5 = CRC_TABLES[5];
+    const t6 = CRC_TABLES[6];
+    const t7 = CRC_TABLES[7];
+
     let crc = 0xffffffff;
-    for (let i = 0; i < bytes.length; i += 1) {
-      crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    let i = 0;
+    const len = bytes.length;
+
+    while (i + 8 <= len) {
+      crc ^=
+        bytes[i] |
+        (bytes[i + 1] << 8) |
+        (bytes[i + 2] << 16) |
+        (bytes[i + 3] << 24);
+      const next =
+        bytes[i + 4] |
+        (bytes[i + 5] << 8) |
+        (bytes[i + 6] << 16) |
+        (bytes[i + 7] << 24);
+
+      crc =
+        t7[crc & 0xff] ^
+        t6[(crc >>> 8) & 0xff] ^
+        t5[(crc >>> 16) & 0xff] ^
+        t4[(crc >>> 24) & 0xff] ^
+        t3[next & 0xff] ^
+        t2[(next >>> 8) & 0xff] ^
+        t1[(next >>> 16) & 0xff] ^
+        t0[(next >>> 24) & 0xff];
+
+      i += 8;
     }
+
+    while (i < len) {
+      crc = t0[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+      i += 1;
+    }
+
     return (crc ^ 0xffffffff) >>> 0;
   }
 

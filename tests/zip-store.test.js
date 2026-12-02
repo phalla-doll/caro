@@ -6,7 +6,20 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { createZipUint8Array } = require('../src/zip-store.js');
+const { crc32, createZipUint8Array } = require('../src/zip-store.js');
+
+test('slicing-by-8 crc32 matches standard IEEE 802.3 vectors across lengths', () => {
+  assert.equal(crc32(new Uint8Array(0)), 0x00000000);
+  assert.equal(crc32(Buffer.from('123456789', 'ascii')), 0xcbf43926);
+
+  // Verify unaligned lengths (tail bytes after 8-byte blocks) against zlib.crc32
+  const zlib = require('node:zlib');
+  for (let len = 1; len <= 35; len += 1) {
+    const buf = Buffer.alloc(len);
+    for (let i = 0; i < len; i += 1) buf[i] = (i * 37 + 11) & 0xff;
+    assert.equal(crc32(buf), zlib.crc32(buf) >>> 0, `mismatch at length ${len}`);
+  }
+});
 
 test('createZipUint8Array builds a valid STORE archive verified by system unzip', () => {
   const binarySlide = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);

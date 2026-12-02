@@ -17,6 +17,31 @@
     );
   }
 
+  function scheduleIdle(fn) {
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(fn, { timeout: 500 });
+    } else {
+      setTimeout(fn, 0);
+    }
+  }
+
+  function hasMediaKeys(text) {
+    return text.includes('"extended_entities"') || text.includes('"unified_card"');
+  }
+
+  function processJsonText(text) {
+    if (typeof text !== 'string' || !text || !hasMediaKeys(text)) {
+      return;
+    }
+    scheduleIdle(() => {
+      try {
+        processJsonPayload(JSON.parse(text));
+      } catch {
+        // Ignore parse errors.
+      }
+    });
+  }
+
   function processJsonPayload(jsonData) {
     try {
       const parser = window.CaroParser;
@@ -52,11 +77,7 @@
           const cloned = response.clone();
           cloned
             .text()
-            .then((text) => {
-              if (!text) return;
-              const data = JSON.parse(text);
-              processJsonPayload(data);
-            })
+            .then(processJsonText)
             .catch(() => {});
         } catch {
           // Ignore clone/parse errors.
@@ -82,13 +103,13 @@
         try {
           if (this.status < 200 || this.status >= 300) return;
           if (this.responseType === 'json' && this.response && typeof this.response === 'object') {
-            processJsonPayload(this.response);
+            const payload = this.response;
+            scheduleIdle(() => processJsonPayload(payload));
           } else if (
             (this.responseType === '' || this.responseType === 'text') &&
-            typeof this.responseText === 'string' &&
-            this.responseText
+            typeof this.responseText === 'string'
           ) {
-            processJsonPayload(JSON.parse(this.responseText));
+            processJsonText(this.responseText);
           }
         } catch {
           // Ignore parse errors.
