@@ -1,4 +1,8 @@
-# Caro — X Carousel Saver
+<p align="center">
+  <img src="icons/icon128.png" width="96" height="96" alt="Caro — X Carousel Saver logo" />
+</p>
+
+<h1 align="center">Caro — X Carousel Saver</h1>
 
 **Caro** is a lightweight, zero-build-step **Manifest V3** browser extension for Chromium browsers (Chrome, Edge, Brave) that saves X (Twitter) organic media carousels (photos, videos, and animated GIFs) in their highest available quality with one click—preserving slide order, creator-based folder organization, and post metadata.
 
