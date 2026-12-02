@@ -1,34 +1,41 @@
 :root {
   color-scheme: light dark;
-  --bg: #0b0e13;
-  --surface: #141921;
-  --surface-2: #1b222d;
-  --border: #252d3a;
-  --border-strong: #344052;
-  --text: #f0f4f8;
-  --muted: #8b98a8;
-  --accent: #1d9bf0;
-  --accent-hover: #1a8cd8;
-  --accent-soft: rgba(29, 155, 240, 0.14);
-  --success: #00ba7c;
-  --success-soft: rgba(0, 186, 124, 0.14);
-  --danger: #f4212e;
-  --warn-bg: rgba(245, 158, 11, 0.1);
-  --warn-border: rgba(245, 158, 11, 0.25);
-  --warn-text: #f5b942;
+  --bg: #09090b;
+  --surface: #121215;
+  --surface-2: #1a1a1e;
+  --border: #26262b;
+  --border-strong: #38383f;
+  --text: #f4f4f5;
+  --muted: #9898a0;
+  --accent: #f4f4f5;
+  --accent-hover: #e4e4e7;
+  --accent-fg: #09090b;
+  --accent-soft: rgba(244, 244, 245, 0.14);
+  --switch-thumb-on: #09090b;
+  --success: #10b981;
+  --success-soft: rgba(16, 185, 129, 0.13);
+  --danger: #ef4444;
+  --warn-bg: rgba(245, 158, 11, 0.09);
+  --warn-border: rgba(245, 158, 11, 0.22);
+  --warn-text: #e5b54f;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #f3f5f8;
+    --bg: #f4f4f5;
     --surface: #ffffff;
-    --surface-2: #eef2f6;
-    --border: #e2e8f0;
-    --border-strong: #cbd5e1;
-    --text: #0f1419;
-    --muted: #536471;
+    --surface-2: #ececef;
+    --border: #e4e4e7;
+    --border-strong: #d4d4d8;
+    --text: #111113;
+    --muted: #6e6e77;
+    --accent: #18181b;
+    --accent-hover: #27272a;
+    --accent-fg: #ffffff;
+    --accent-soft: rgba(24, 24, 27, 0.12);
+    --switch-thumb-on: #ffffff;
     --warn-bg: rgba(217, 119, 6, 0.08);
-    --warn-border: rgba(217, 119, 6, 0.24);
+    --warn-border: rgba(217, 119, 6, 0.22);
     --warn-text: #b45309;
   }
 }
@@ -438,6 +445,7 @@ input:focus {
 
 .switch input:checked + .switch-track::after {
   transform: translateX(16px);
+  background: var(--switch-thumb-on);
 }
 
 .switch input:focus-visible + .switch-track {
@@ -493,7 +501,7 @@ input:focus {
   flex: 1.35;
   border: none;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--accent-fg);
 }
 
 .btn-primary:hover {
