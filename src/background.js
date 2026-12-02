@@ -1,6 +1,7 @@
 const DEFAULT_SETTINGS = {
   downloadMode: 'subfolder', // 'subfolder' | 'zip'
   includeMetadata: true,
+  hideAds: true,
   baseFolder: 'X_Carousels',
   minSlides: 2,
   syncMode: 'local', // 'local' | 'cloud' | 'both'

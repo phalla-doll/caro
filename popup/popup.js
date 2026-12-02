@@ -4,6 +4,7 @@
   const DEFAULT_SETTINGS = {
     downloadMode: 'subfolder',
     includeMetadata: true,
+    hideAds: true,
     baseFolder: 'X_Carousels',
     minSlides: 2,
     syncMode: 'local',
@@ -17,6 +18,7 @@
   const baseFolderEl = document.getElementById('baseFolder');
   const minSlidesEl = document.getElementById('minSlides');
   const includeMetadataEl = document.getElementById('includeMetadata');
+  const hideAdsEl = document.getElementById('hideAds');
   const syncModeEl = document.getElementById('syncMode');
   const cloudFieldsEl = document.getElementById('cloudFields');
   const subfolderTipEl = document.getElementById('subfolderTip');
@@ -88,6 +90,7 @@
       baseFolder: baseFolderEl.value.trim() || 'X_Carousels',
       minSlides: Number(minSlidesEl.value) === 1 ? 1 : 2,
       includeMetadata: includeMetadataEl.checked,
+      hideAds: hideAdsEl.checked,
       syncMode: syncModeEl.value,
       apiUrl: apiUrlEl.value.trim(),
       apiKey: apiKeyEl.value.trim()
@@ -114,6 +117,7 @@
 
     baseFolderEl.value = s.baseFolder;
     includeMetadataEl.checked = Boolean(s.includeMetadata);
+    hideAdsEl.checked = s.hideAds !== false;
     apiUrlEl.value = s.apiUrl || '';
     apiKeyEl.value = s.apiKey || '';
     savedCountEl.textContent = String(Array.isArray(data.savedPostIds) ? data.savedPostIds.length : 0);
@@ -146,6 +150,7 @@
   baseFolderEl.addEventListener('input', updateDerivedUi);
   baseFolderEl.addEventListener('change', saveLocalImmediately);
   includeMetadataEl.addEventListener('change', saveLocalImmediately);
+  hideAdsEl.addEventListener('change', saveLocalImmediately);
 
   toggleKeyBtn.addEventListener('click', () => {
     apiKeyEl.type = apiKeyEl.type === 'password' ? 'text' : 'password';

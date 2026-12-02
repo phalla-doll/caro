@@ -21,6 +21,7 @@
   * **Subfolder Mode:** Saves individual slides (`01.jpg`, `02.mp4`, ...) and optional `metadata.json` into `Downloads/X_Carousels/{handle}/{postId}/`.
   * **Single `.zip` Mode:** Bundles slides and `metadata.json` into `Downloads/X_Carousels/{handle}/{postId}.zip` using a zero-dependency STORE-mode ZIP builder inside an MV3 Offscreen Document.
 * **Strict `x.com`-Only Scope & Low-CPU Overhead:** Content scripts (`MAIN` and `ISOLATED`) are injected **only** on `https://x.com/*` tabs (guarded by `manifest.json` `matches`, hostname checks, and `https://x.com/` sender validation in the service worker), so non-X tabs incur zero CPU or memory overhead. On `x.com`, Caro pre-filters non-media GraphQL payloads before `JSON.parse`, defers parsing to `requestIdleCallback`, filters irrelevant DOM mutations, coalesces scroll scans (`80ms`), batches layout reads before DOM writes, hashes ZIP archives with Slicing-by-8 CRC-32, and closes its offscreen document once ZIP downloads finish.
+* **Optional Ad Hiding:** Optionally hides promoted ad posts on `x.com` locally in the DOM (`display: none` on the inner `<article>`) using GraphQL `promotedMetadata` and header `"Ad"` badge detection without mutating X's virtualized scroll containers or making extra network requests.
 * **Optional Cloud Sync (Phase 2):** Sends the normalized JSON payload to your personal backend (`POST /api/carousels`) alongside or instead of local downloads, backed by a PostgreSQL/Supabase schema.
 
 ---
@@ -57,6 +58,7 @@ Click the **Caro** icon in the browser toolbar to configure settings (stored in 
 | **Base Folder** | `X_Carousels` | Root folder created inside Chrome's `Downloads/` directory. |
 | **Minimum Media Slides** | `Carousels only (2+ slides)` (default) / `All media posts (1+ slide)` | Controls which posts show the Caro Save button. |
 | **Include `metadata.json`** | `On` (default) / `Off` | Saves full post metadata (author, caption, timestamps, original URLs) alongside media. |
+| **Hide Promoted Ads** | `On` (default) / `Off` | Locally hides promoted ad posts on `x.com` timelines via CSS. |
 | **Save Destination** | `Local Only` (default) / `Local + Cloud` / `Cloud Only` | Enables Phase 2 backend syncing. |
 | **Backend API Endpoint URL** | URL (optional) | Target endpoint for Phase 2 sync; Caro requests optional host permission on save. |
 | **Personal API Key** | Secret token (optional) | Sent as both `Authorization: Bearer <key>` and `X-API-Key: <key>`. |

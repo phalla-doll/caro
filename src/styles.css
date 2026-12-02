@@ -1,3 +1,7 @@
+article[data-testid="tweet"].caro-hidden-ad {
+  display: none !important;
+}
+
 .caro-action-slot {
   --caro-icon-size: 20px;
   --caro-btn-size: 36px;

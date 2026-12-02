@@ -322,13 +322,57 @@
     return Array.from(byPostId.values());
   }
 
+  /**
+   * Extract tweet rest_ids for promoted/ad entries containing `promotedMetadata`.
+   */
+  function extractAdPostIdsFromGraphQL(rootData) {
+    const adIds = new Set();
+    const visited = new Set();
+
+    function walk(node) {
+      if (!node || typeof node !== 'object' || visited.has(node)) {
+        return;
+      }
+      visited.add(node);
+
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i += 1) {
+          walk(node[i]);
+        }
+        return;
+      }
+
+      if (node.promotedMetadata || node.promoted_metadata) {
+        const tweetCandidate = unwrapTweetNode(
+          node.tweet_results?.result || node.tweetResult?.result || node.tweet || node
+        );
+        if (tweetCandidate && tweetCandidate.rest_id) {
+          adIds.add(String(tweetCandidate.rest_id));
+        }
+      }
+
+      const keys = Object.keys(node);
+      for (let i = 0; i < keys.length; i += 1) {
+        const key = keys[i];
+        if (SKIP_WALK_KEYS.has(key) || key === 'promotedMetadata' || key === 'promoted_metadata') {
+          continue;
+        }
+        walk(node[key]);
+      }
+    }
+
+    walk(rootData);
+    return Array.from(adIds);
+  }
+
   const api = {
     unwrapTweetNode,
     extractAuthor,
     resolvePhotoUrl,
     normalizeMediaItem,
     buildPayloadFromTweet,
-    extractCarouselsFromGraphQL
+    extractCarouselsFromGraphQL,
+    extractAdPostIdsFromGraphQL
   };
 
   if (typeof module === 'object' && module.exports) {

@@ -10,8 +10,10 @@
 
   // Bounded LRU cache: Map preserves insertion order; re-insert on read/write.
   const payloadCache = new Map();
+  const adPostIds = new Set();
   let savedPostIds = new Set();
   let minSlides = 2;
+  let hideAds = true;
   let scanTimerId = null;
   let scanRafId = null;
 
@@ -46,10 +48,11 @@
     try {
       const data = await chrome.storage.local.get({
         savedPostIds: [],
-        settings: { minSlides: 2 }
+        settings: { minSlides: 2, hideAds: true }
       });
       savedPostIds = new Set(Array.isArray(data.savedPostIds) ? data.savedPostIds : []);
       minSlides = Number(data.settings?.minSlides) === 1 ? 1 : 2;
+      hideAds = data.settings?.hideAds !== false;
       scheduleScan(true);
     } catch {
       // Extension context may be invalidated during hot-reload.
@@ -64,9 +67,12 @@
       refreshAllButtons();
     }
     if (changes.settings) {
-      const nextMin = Number(changes.settings.newValue?.minSlides) === 1 ? 1 : 2;
-      if (nextMin !== minSlides) {
+      const nextSettings = changes.settings.newValue || {};
+      const nextMin = Number(nextSettings.minSlides) === 1 ? 1 : 2;
+      const nextHideAds = nextSettings.hideAds !== false;
+      if (nextMin !== minSlides || nextHideAds !== hideAds) {
         minSlides = nextMin;
+        hideAds = nextHideAds;
         scheduleScan(true);
       }
     }
@@ -82,7 +88,15 @@
     for (const payload of payloads) {
       setCachedPayload(payload);
     }
-    if (payloads.length > 0) {
+    const incomingAds = Array.isArray(data.adPostIds) ? data.adPostIds : [];
+    for (const adId of incomingAds) {
+      if (adPostIds.size >= MAX_CACHE_SIZE) {
+        const oldest = adPostIds.values().next().value;
+        adPostIds.delete(oldest);
+      }
+      adPostIds.add(adId);
+    }
+    if (payloads.length > 0 || incomingAds.length > 0) {
       scheduleScan(true);
     }
   });
@@ -321,11 +335,32 @@
     return { btnSize, iconSize };
   }
 
+  function isDomAdTweet(article) {
+    const spans = article.querySelectorAll('span');
+    for (let i = 0; i < spans.length; i += 1) {
+      const span = spans[i];
+      if (span.childElementCount > 0) continue;
+      const text = span.textContent?.trim();
+      if (text !== 'Ad' && text !== 'Promoted') continue;
+      if (
+        span.closest(
+          '[data-testid="tweetText"], [data-testid="User-Name"], [role="group"], [data-testid="card.wrapper"]'
+        )
+      ) {
+        continue;
+      }
+      return true;
+    }
+    return false;
+  }
+
   function injectButtons() {
     scanRafId = null;
-    if (payloadCache.size === 0) return;
+    if (!hideAds && payloadCache.size === 0) return;
 
     const articles = document.querySelectorAll('article[data-testid="tweet"]');
+    const toHide = [];
+    const toUnhide = [];
     const toRemove = [];
     const toRecycle = [];
     const toInsert = [];
@@ -333,6 +368,21 @@
     // Pass 1: Read DOM and layout measurements without mutating DOM (avoids forced reflows).
     for (const article of articles) {
       const postId = extractPrimaryPostId(article);
+      const isMarkedAd = article.classList.contains('caro-hidden-ad');
+
+      if (hideAds) {
+        const isAd =
+          (postId && adPostIds.has(postId)) ||
+          isMarkedAd ||
+          isDomAdTweet(article);
+        if (isAd) {
+          if (!isMarkedAd) toHide.push(article);
+          continue;
+        }
+      } else if (isMarkedAd) {
+        toUnhide.push(article);
+      }
+
       if (!postId) continue;
 
       const payload = peekCachedPayload(postId);
@@ -360,6 +410,14 @@
     }
 
     // Pass 2: Apply all DOM mutations in a single batch.
+    for (const article of toHide) {
+      article.classList.add('caro-hidden-ad');
+    }
+
+    for (const article of toUnhide) {
+      article.classList.remove('caro-hidden-ad');
+    }
+
     for (const slot of toRemove) {
       slot?.remove();
     }
@@ -431,7 +489,7 @@
   }
 
   const observer = new MutationObserver((mutations) => {
-    if (payloadCache.size === 0) return;
+    if (!hideAds && payloadCache.size === 0) return;
     if (hasRelevantMutations(mutations)) {
       scheduleScan(false);
     }

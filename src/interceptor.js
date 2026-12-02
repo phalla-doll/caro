@@ -29,36 +29,47 @@
     }
   }
 
-  function hasMediaKeys(text) {
-    return text.includes('"extended_entities"') || text.includes('"unified_card"');
+  function hasTargetKeys(text) {
+    return (
+      text.includes('"extended_entities"') ||
+      text.includes('"unified_card"') ||
+      text.includes('"promotedMetadata"') ||
+      text.includes('"promoted_metadata"')
+    );
   }
 
   function processJsonText(text) {
-    if (typeof text !== 'string' || !text || !hasMediaKeys(text)) {
+    if (typeof text !== 'string' || !text || !hasTargetKeys(text)) {
       return;
     }
+    const checkAds = text.includes('"promotedMetadata"') || text.includes('"promoted_metadata"');
     scheduleIdle(() => {
       try {
-        processJsonPayload(JSON.parse(text));
+        processJsonPayload(JSON.parse(text), checkAds);
       } catch {
         // Ignore parse errors.
       }
     });
   }
 
-  function processJsonPayload(jsonData) {
+  function processJsonPayload(jsonData, checkAds = true) {
     try {
       const parser = window.CaroParser;
       if (!parser || typeof parser.extractCarouselsFromGraphQL !== 'function') {
         return;
       }
       const payloads = parser.extractCarouselsFromGraphQL(jsonData);
-      if (payloads.length > 0) {
+      const adPostIds =
+        checkAds && typeof parser.extractAdPostIdsFromGraphQL === 'function'
+          ? parser.extractAdPostIdsFromGraphQL(jsonData)
+          : [];
+      if (payloads.length > 0 || adPostIds.length > 0) {
         window.postMessage(
           {
             source: MESSAGE_SOURCE,
             type: 'CARO_PAYLOADS',
-            payloads
+            payloads,
+            adPostIds
           },
           window.location.origin
         );

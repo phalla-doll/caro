@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   resolvePhotoUrl,
-  extractCarouselsFromGraphQL
+  extractCarouselsFromGraphQL,
+  extractAdPostIdsFromGraphQL
 } = require('../src/graphql-parser.js');
 
 test('resolvePhotoUrl upgrades name=orig and detects format query param or extension', () => {
@@ -252,4 +253,39 @@ test('extracts multi-slide unified_card carousels when extended_entities is abse
   assert.equal(payloads[0].slideCount, 2);
   assert.equal(payloads[0].slides[0].url, 'https://pbs.twimg.com/media/Card1.jpg?name=orig');
   assert.equal(payloads[0].slides[1].url, 'https://pbs.twimg.com/media/Card2.jpg?name=orig');
+});
+
+test('extractAdPostIdsFromGraphQL identifies promoted entries while ignoring organic tweets', () => {
+  const response = {
+    instructions: [
+      {
+        entries: [
+          {
+            content: {
+              itemContent: {
+                tweet_results: {
+                  result: { rest_id: '111', legacy: { full_text: 'Organic post' } }
+                }
+              }
+            }
+          },
+          {
+            content: {
+              itemContent: {
+                promotedMetadata: { impressionId: 'imp_1', advertiserId: 'adv_1' },
+                tweet_results: {
+                  result: {
+                    __typename: 'TweetWithVisibilityResults',
+                    tweet: { rest_id: '222', legacy: { full_text: 'Buy something' } }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  };
+
+  assert.deepEqual(extractAdPostIdsFromGraphQL(response), ['222']);
 });
