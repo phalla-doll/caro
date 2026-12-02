@@ -7,86 +7,132 @@
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
-  <main class="container">
+  <main class="shell">
     <header class="header">
       <div class="brand">
-        <img src="../icons/icon48.png" alt="Caro icon" class="logo" />
-        <div>
-          <h1>Caro</h1>
+        <img src="../icons/icon48.png" alt="Caro logo" class="logo" />
+        <div class="brand-text">
+          <div class="title-row">
+            <h1>Caro</h1>
+            <span class="scope-badge" title="Active only on x.com tabs">
+              <span class="scope-dot"></span>x.com
+            </span>
+          </div>
           <p class="subtitle">X Carousel Saver</p>
         </div>
       </div>
-      <div class="stat-pill" title="Posts marked as saved in local history">
-        <span id="savedCount">0</span> saved
+
+      <div class="saved-pill" title="Posts marked as saved in local history">
+        <span id="savedCount" class="saved-count">0</span>
+        <span class="saved-label">saved</span>
       </div>
     </header>
 
     <form id="settingsForm" class="form">
+      <!-- Local Downloads Card -->
       <section class="card">
-        <h2>Phase 1 · Local Downloads</h2>
+        <div class="card-head">
+          <h2>Local Downloads</h2>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Format</span>
+          <div class="segmented" role="radiogroup" aria-label="Download format">
+            <button type="button" class="seg-btn" data-group="downloadMode" data-value="subfolder">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.4l1.5 1.7H16a1.5 1.5 0 0 1 1.5 1.5v7.3A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z"/></svg>
+              Subfolder
+            </button>
+            <button type="button" class="seg-btn" data-group="downloadMode" data-value="zip">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M5.5 2.75h9A1.75 1.75 0 0 1 16.25 4.5v11A1.75 1.75 0 0 1 14.5 17.25h-9A1.75 1.75 0 0 1 3.75 15.5v-11A1.75 1.75 0 0 1 5.5 2.75Z"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M10 3v9m-1.5-6h3m-3 3h3"/></svg>
+              ZIP Archive
+            </button>
+          </div>
+          <input type="hidden" id="downloadMode" name="downloadMode" value="subfolder" />
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Show Button On</span>
+          <div class="segmented" role="radiogroup" aria-label="Minimum media slides">
+            <button type="button" class="seg-btn" data-group="minSlides" data-value="2">
+              Carousels (2+)
+            </button>
+            <button type="button" class="seg-btn" data-group="minSlides" data-value="1">
+              All Media (1+)
+            </button>
+          </div>
+          <input type="hidden" id="minSlides" name="minSlides" value="2" />
+        </div>
 
         <label class="field">
-          <span>Download Mode</span>
-          <select id="downloadMode" name="downloadMode">
-            <option value="subfolder">Individual Files in Subfolder</option>
-            <option value="zip">Single .zip Archive</option>
-          </select>
+          <span class="control-label">Base Folder</span>
+          <div class="input-prefix-wrap">
+            <span class="input-prefix">Downloads/</span>
+            <input id="baseFolder" name="baseFolder" type="text" placeholder="X_Carousels" autocomplete="off" spellcheck="false" />
+          </div>
         </label>
 
-        <label class="field">
-          <span>Base Folder (inside Downloads/)</span>
-          <input id="baseFolder" name="baseFolder" type="text" placeholder="X_Carousels" />
+        <div class="path-preview" aria-label="Output path preview">
+          <span class="path-preview-label">Output</span>
+          <code id="pathPreview">Downloads/X_Carousels/{handle}/{postId}/01.jpg</code>
+        </div>
+
+        <label class="switch-row">
+          <div class="switch-copy">
+            <span class="switch-title">Include <code>metadata.json</code></span>
+            <span class="switch-desc">Save caption, author info, and source URLs</span>
+          </div>
+          <span class="switch">
+            <input id="includeMetadata" name="includeMetadata" type="checkbox" />
+            <span class="switch-track"></span>
+          </span>
         </label>
 
-        <label class="field">
-          <span>Minimum Media Slides</span>
-          <select id="minSlides" name="minSlides">
-            <option value="2">Carousels only (2+ slides)</option>
-            <option value="1">All media posts (1+ slide)</option>
-          </select>
-        </label>
-
-        <label class="toggle">
-          <input id="includeMetadata" name="includeMetadata" type="checkbox" />
-          <span>Include <code>metadata.json</code> sidecar</span>
-        </label>
-
-        <p class="hint">
-          Tip: Disable Chrome's <em>"Ask where to save each file before downloading"</em> when using Subfolder mode.
-        </p>
+        <div id="subfolderTip" class="callout">
+          Disable Chrome's <strong>Ask where to save each file</strong> setting to skip per-file save prompts.
+        </div>
       </section>
 
+      <!-- Cloud Sync Card -->
       <section class="card">
-        <h2>Phase 2 · Cloud Sync (Optional)</h2>
+        <div class="card-head">
+          <h2>Cloud Sync</h2>
+          <span class="optional-tag">Phase 2</span>
+        </div>
 
-        <label class="field">
-          <span>Save Destination</span>
-          <select id="syncMode" name="syncMode">
-            <option value="local">Local Only</option>
-            <option value="both">Local + Cloud</option>
-            <option value="cloud">Cloud Only</option>
-          </select>
-        </label>
+        <div class="control-group">
+          <div class="segmented segmented-3" role="radiogroup" aria-label="Save destination">
+            <button type="button" class="seg-btn" data-group="syncMode" data-value="local">Local</button>
+            <button type="button" class="seg-btn" data-group="syncMode" data-value="both">Both</button>
+            <button type="button" class="seg-btn" data-group="syncMode" data-value="cloud">Cloud</button>
+          </div>
+          <input type="hidden" id="syncMode" name="syncMode" value="local" />
+        </div>
 
-        <div id="cloudFields" class="cloud-fields">
+        <div id="cloudFields" class="cloud-fields hidden">
           <label class="field">
-            <span>Backend API Endpoint URL</span>
-            <input id="apiUrl" name="apiUrl" type="url" placeholder="https://api.example.com/api/carousels" />
+            <span class="control-label">API Endpoint URL</span>
+            <input id="apiUrl" name="apiUrl" type="url" placeholder="https://api.example.com/api/carousels" autocomplete="off" />
           </label>
 
           <label class="field">
-            <span>Personal API Key</span>
-            <input id="apiKey" name="apiKey" type="password" placeholder="Bearer / X-API-Key" />
+            <span class="control-label">Personal API Key</span>
+            <div class="password-wrap">
+              <input id="apiKey" name="apiKey" type="password" placeholder="Bearer / X-API-Key" autocomplete="off" />
+              <button type="button" id="toggleKeyBtn" class="icon-btn" title="Show or hide API key" aria-label="Toggle API key visibility">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M2.2 10s2.8-5 7.8-5 7.8 5 7.8 5-2.8 5-7.8 5-7.8-5-7.8-5Z"/><circle cx="10" cy="10" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              </button>
+            </div>
           </label>
         </div>
       </section>
 
-      <div class="actions">
-        <button type="submit" class="btn-primary">Save Settings</button>
-        <button type="button" id="clearHistoryBtn" class="btn-secondary">Clear History</button>
-      </div>
-
-      <p id="statusMsg" class="status" role="status" aria-live="polite"></p>
+      <footer class="footer">
+        <div class="actions">
+          <button type="submit" id="saveBtn" class="btn-primary">Save Settings</button>
+          <button type="button" id="clearHistoryBtn" class="btn-ghost">Clear History</button>
+        </div>
+        <p id="statusMsg" class="status" role="status" aria-live="polite"></p>
+      </footer>
     </form>
   </main>
 
