@@ -34,7 +34,8 @@
       text.includes('"extended_entities"') ||
       text.includes('"unified_card"') ||
       text.includes('"promotedMetadata"') ||
-      text.includes('"promoted_metadata"')
+      text.includes('"promoted_metadata"') ||
+      text.includes('"Boosted"')
     );
   }
 
@@ -42,7 +43,10 @@
     if (typeof text !== 'string' || !text || !hasTargetKeys(text)) {
       return;
     }
-    const checkAds = text.includes('"promotedMetadata"') || text.includes('"promoted_metadata"');
+    const checkAds =
+      text.includes('"promotedMetadata"') ||
+      text.includes('"promoted_metadata"') ||
+      text.includes('"Boosted"');
     scheduleIdle(() => {
       try {
         processJsonPayload(JSON.parse(text), checkAds);

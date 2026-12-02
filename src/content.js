@@ -336,12 +336,26 @@
   }
 
   function isDomAdTweet(article) {
+    const socialContext = article.querySelector('[data-testid="socialContext"]');
+    if (socialContext) {
+      const ctxText = socialContext.textContent?.trim();
+      if (
+        ctxText === 'Boosted' ||
+        ctxText === 'Ad' ||
+        ctxText === 'Promoted' ||
+        ctxText?.startsWith('Promoted by ') ||
+        ctxText?.startsWith('Boosted by ')
+      ) {
+        return true;
+      }
+    }
+
     const spans = article.querySelectorAll('span');
     for (let i = 0; i < spans.length; i += 1) {
       const span = spans[i];
       if (span.childElementCount > 0) continue;
       const text = span.textContent?.trim();
-      if (text !== 'Ad' && text !== 'Promoted') continue;
+      if (text !== 'Ad' && text !== 'Promoted' && text !== 'Boosted') continue;
       if (
         span.closest(
           '[data-testid="tweetText"], [data-testid="User-Name"], [role="group"], [data-testid="card.wrapper"]'

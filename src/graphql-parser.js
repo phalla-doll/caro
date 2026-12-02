@@ -342,7 +342,13 @@
         return;
       }
 
-      if (node.promotedMetadata || node.promoted_metadata) {
+      const sc = node.socialContext;
+      const isBoostedContext =
+        sc &&
+        typeof sc === 'object' &&
+        (sc.text === 'Boosted' || sc.contextType === 'Boosted');
+
+      if (node.promotedMetadata || node.promoted_metadata || isBoostedContext) {
         const tweetCandidate = unwrapTweetNode(
           node.tweet_results?.result || node.tweetResult?.result || node.tweet || node
         );

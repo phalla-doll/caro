@@ -281,11 +281,21 @@ test('extractAdPostIdsFromGraphQL identifies promoted entries while ignoring org
                 }
               }
             }
+          },
+          {
+            content: {
+              itemContent: {
+                socialContext: { type: 'TimelineGeneralContext', contextType: 'Boosted', text: 'Boosted' },
+                tweet_results: {
+                  result: { rest_id: '333', legacy: { full_text: 'Boosted post' } }
+                }
+              }
+            }
           }
         ]
       }
     ]
   };
 
-  assert.deepEqual(extractAdPostIdsFromGraphQL(response), ['222']);
+  assert.deepEqual(extractAdPostIdsFromGraphQL(response), ['222', '333']);
 });
