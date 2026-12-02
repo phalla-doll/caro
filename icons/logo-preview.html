@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Caro — Logo Concepts Preview</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --card: #151a21;
+      --border: #262d36;
+      --text: #f1f5f9;
+      --muted: #8b98a5;
+      --preview-surface: #0f1419;
+    }
+
+    body.light {
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f1419;
+      --muted: #536471;
+      --preview-surface: #eef2f6;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 40px 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .wrap {
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 28px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .toggle-btn {
+      padding: 8px 14px;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 20px;
+    }
+
+    .concept-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .stage {
+      background: var(--preview-surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px 16px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .size-row {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 18px;
+    }
+
+    .size-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .concept-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .concept-desc {
+      margin: 4px 0 0;
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+
+    .tag {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 3px 9px;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <h1>Caro — Minimal X-Inspired Logo Concepts</h1>
+        <p class="subtitle">Previewed at 128px, 48px (Extensions page), and 16px (Chrome toolbar).</p>
+      </div>
+      <button type="button" class="toggle-btn" onclick="document.body.classList.toggle('light')">
+        Toggle Light / Dark Surface
+      </button>
+    </div>
+
+    <div class="grid">
+      <!-- CONCEPT 1: Styled C framing a sleek hollow X -->
+      <div class="concept-card">
+        <span class="tag">Concept 1 · Monogram</span>
+        <div class="stage">
+          <div class="icon-box" data-size="128">
+            <svg viewBox="0 0 128 128" width="128" height="128" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#171d26" />
+                  <stop offset="100%" stop-color="#090c10" />
+                </linearGradient>
+              </defs>
+              <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg1)" stroke="#2b333e" stroke-width="2" />
+              <!-- Open geometric C arc -->
+              <path
+                d="M 84 36 A 34 34 0 1 0 84 92"
+                fill="none"
+                stroke="#ffffff"
+                stroke-width="11"
+                stroke-linecap="round"
+              />
+              <!-- Sleek hollow-style X centered inside C -->
+              <path
+                d="M 49 48 L 60 48 L 81 80 L 70 80 Z"
+                fill="#1d9bf0"
+              />
+              <path
+                d="M 78 48 L 51 80"
+                fill="none"
+                stroke="#ffffff"
+                stroke-width="5.5"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+          <div class="size-row">
+            <div class="size-item" data-clone="48"><span>48px</span></div>
+            <div class="size-item" data-clone="16"><span>16px</span></div>
+          </div>
+        </div>
+        <div>
+          <h2 class="concept-title">1. C-Frame + X</h2>
+          <p class="concept-desc">A bold geometric “C” embracing a crisp two-tone X mark—clean monogram, maximum legibility at 16px.</p>
+        </div>
+      </div>
+
+      <!-- CONCEPT 2: Overlapping translucent geometric cards with X cutout -->
+      <div class="concept-card">
+        <span class="tag">Concept 2 · Carousel Deck</span>
+        <div class="stage">
+          <div class="icon-box" data-size="128">
+            <svg viewBox="0 0 128 128" width="128" height="128" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#141923" />
+                  <stop offset="100%" stop-color="#090b0f" />
+                </linearGradient>
+                <mask id="x-cutout">
+                  <rect width="128" height="128" fill="#ffffff" />
+                  <!-- X cutout centered on front card (x=41..69) -->
+                  <path d="M 41 45 L 49 45 L 70 81 L 62 81 Z" fill="#000000" />
+                  <path d="M 68 45 L 42 81" stroke="#000000" stroke-width="5.2" stroke-linecap="round" />
+                </mask>
+              </defs>
+              <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg2)" stroke="#2b333e" stroke-width="2" />
+              <!-- Back carousel slide (translucent) -->
+              <rect x="40" y="30" width="60" height="72" rx="12" fill="#1d9bf0" fill-opacity="0.42" />
+              <!-- Middle carousel slide -->
+              <rect x="33" y="27" width="59" height="72" rx="12" fill="#ffffff" fill-opacity="0.22" />
+              <!-- Front carousel card with crisp X cutout -->
+              <rect x="26" y="25" width="58" height="76" rx="12" fill="#ffffff" mask="url(#x-cutout)" />
+            </svg>
+          </div>
+          <div class="size-row">
+            <div class="size-item" data-clone="48"><span>48px</span></div>
+            <div class="size-item" data-clone="16"><span>16px</span></div>
+          </div>
+        </div>
+        <div>
+          <h2 class="concept-title">2. Layered Deck + X Cutout</h2>
+          <p class="concept-desc">Overlapping translucent carousel slides behind a solid front card punched with a sharp X cutout.</p>
+        </div>
+      </div>
+
+      <!-- CONCEPT 3: Minimal open folder / tray with X mark -->
+      <div class="concept-card">
+        <span class="tag">Concept 3 · Folder Archive</span>
+        <div class="stage">
+          <div class="icon-box" data-size="128">
+            <svg viewBox="0 0 128 128" width="128" height="128" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="bg3" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#151c24" />
+                  <stop offset="100%" stop-color="#090c10" />
+                </linearGradient>
+              </defs>
+              <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg3)" stroke="#2b333e" stroke-width="2" />
+              <!-- Minimal X floating above/into folder -->
+              <path d="M 51 28 L 59 28 L 77 56 L 69 56 Z" fill="#1d9bf0" />
+              <path d="M 76 28 L 52 56" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" />
+              <!-- Minimal line-art open folder / tray -->
+              <path
+                d="M 28 54 L 28 88 A 10 10 0 0 0 38 98 L 90 98 A 10 10 0 0 0 100 88 L 100 62 A 8 8 0 0 0 92 54 L 68 54"
+                fill="none"
+                stroke="#ffffff"
+                stroke-width="6.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M 28 66 L 100 66"
+                fill="none"
+                stroke="#ffffff"
+                stroke-opacity="0.32"
+                stroke-width="4"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+          <div class="size-row">
+            <div class="size-item" data-clone="48"><span>48px</span></div>
+            <div class="size-item" data-clone="16"><span>16px</span></div>
+          </div>
+        </div>
+        <div>
+          <h2 class="concept-title">3. Open Folder + X Spark</h2>
+          <p class="concept-desc">Clean line-art archive folder cradling a crisp X mark—communicates creator-folder saving at a glance.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.querySelectorAll('.concept-card').forEach((card) => {
+      const mainSvg = card.querySelector('.icon-box svg');
+      card.querySelectorAll('.size-item').forEach((slot) => {
+        const size = slot.dataset.clone;
+        const clone = mainSvg.cloneNode(true);
+        clone.setAttribute('width', size);
+        clone.setAttribute('height', size);
+        // Ensure unique mask/gradient IDs if cloned
+        clone.querySelectorAll('[id]').forEach((el) => {
+          const oldId = el.id;
+          const newId = `${oldId}-${size}`;
+          el.id = newId;
+          clone.innerHTML = clone.innerHTML.replaceAll(`#${oldId}`, `#${newId}`);
+        });
+        slot.prepend(clone);
+      });
+    });
+  </script>
+</body>
+</html>
