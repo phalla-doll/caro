@@ -20,6 +20,7 @@
 * **Two Local Download Modes (Phase 1):**
   * **Subfolder Mode:** Saves individual slides (`01.jpg`, `02.mp4`, ...) and optional `metadata.json` into `Downloads/X_Carousels/{handle}/{postId}/`.
   * **Single `.zip` Mode:** Bundles slides and `metadata.json` into `Downloads/X_Carousels/{handle}/{postId}.zip` using a zero-dependency STORE-mode ZIP builder inside an MV3 Offscreen Document.
+* **Low-CPU Overhead:** Pre-filters non-media GraphQL payloads before `JSON.parse`, defers parsing to `requestIdleCallback`, filters irrelevant DOM mutations, coalesces scroll scans (`80ms`), batches layout reads before DOM writes, and hashes ZIP archives with Slicing-by-8 CRC-32.
 * **Optional Cloud Sync (Phase 2):** Sends the normalized JSON payload to your personal backend (`POST /api/carousels`) alongside or instead of local downloads, backed by a PostgreSQL/Supabase schema.
 
 ---
@@ -160,9 +161,10 @@ Downloads/
 | `src/content.js` | Bounded 500-post LRU cache, DOM-to-`postId` matching, action-bar button injection, and state management. |
 | `src/styles.css` | Action-bar button, spinner, checkmark, error, and badge styles using CSS variables synced to sibling buttons. |
 | `src/background.js` | Download orchestration, filename determination lock, offscreen lifecycle, and Phase 2 cloud sync. |
-| `src/zip-store.js` | Zero-dependency STORE-mode `.zip` archive builder (`createZipBlob`, `createZipUint8Array`). |
+| `src/zip-store.js` | Zero-dependency STORE-mode `.zip` archive builder (`createZipBlob`, `createZipUint8Array`) with Slicing-by-8 CRC-32. |
 | `offscreen/offscreen.html` & `offscreen/offscreen.js` | Fetches slide media concurrently (max 3) and creates downloadable `blob:` URLs for ZIP mode. |
 | `popup/popup.html`, `popup.css`, `popup.js` | Settings panel and saved history management UI. |
+| `icons/icon16.png`, `icon48.png`, `icon128.png` | Transparent Layered Deck + X Cutout toolbar & extension icons (plus `icons/logo-preview.html`). |
 | `phase2/schema.sql` | Reference PostgreSQL/Supabase schema (`posts` and `media_slides` tables). |
 | `tests/graphql-parser.test.js` & `tests/zip-store.test.js` | Automated unit tests for GraphQL parsing and `.zip` generation. |
 
