@@ -370,16 +370,25 @@
       const postId = extractPrimaryPostId(article);
       const isMarkedAd = article.classList.contains('caro-hidden-ad');
 
+      let domIsAd = false;
       if (hideAds) {
-        const isAd =
-          (postId && adPostIds.has(postId)) ||
-          isMarkedAd ||
-          isDomAdTweet(article);
-        if (isAd) {
-          if (!isMarkedAd) toHide.push(article);
-          continue;
+        if (postId && article.dataset.caroCheckedPostId === postId) {
+          domIsAd = article.dataset.caroIsDomAd === '1';
+        } else {
+          domIsAd = isDomAdTweet(article);
+          if (postId) {
+            article.dataset.caroCheckedPostId = postId;
+            article.dataset.caroIsDomAd = domIsAd ? '1' : '0';
+          }
         }
-      } else if (isMarkedAd) {
+      }
+
+      const isAd = hideAds && ((postId && adPostIds.has(postId)) || domIsAd);
+      if (isAd) {
+        if (!isMarkedAd) toHide.push(article);
+        continue;
+      }
+      if (isMarkedAd) {
         toUnhide.push(article);
       }
 
