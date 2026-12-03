@@ -4,7 +4,7 @@
 
 <h1 align="center">Caro — X Carousel Saver</h1>
 
-**Caro** is a lightweight, zero-build-step **Manifest V3** Chromium extension for one-click saving of X (`x.com`) organic media carousels (photos, videos, and animated GIFs) in highest quality—preserving slide order, creator-grouped folders, and metadata.
+**Caro** is a lightweight, zero-build-step **Manifest V3** Chromium extension for one-click saving of X (`x.com`) organic media carousels and single video posts in highest quality—preserving slide order, creator-grouped folders, and metadata.
 
 ---
 
