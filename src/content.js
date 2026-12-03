@@ -13,6 +13,7 @@
   const adPostIds = new Set();
   let savedPostIds = new Set();
   let minSlides = 2;
+  let includeSingleVideos = true;
   let hideAds = true;
   let scanTimerId = null;
   let scanRafId = null;
@@ -48,10 +49,11 @@
     try {
       const data = await chrome.storage.local.get({
         savedPostIds: [],
-        settings: { minSlides: 2, hideAds: true }
+        settings: { minSlides: 2, includeSingleVideos: true, hideAds: true }
       });
       savedPostIds = new Set(Array.isArray(data.savedPostIds) ? data.savedPostIds : []);
       minSlides = Number(data.settings?.minSlides) === 1 ? 1 : 2;
+      includeSingleVideos = data.settings?.includeSingleVideos !== false;
       hideAds = data.settings?.hideAds !== false;
       scheduleScan(true);
     } catch {
@@ -69,9 +71,15 @@
     if (changes.settings) {
       const nextSettings = changes.settings.newValue || {};
       const nextMin = Number(nextSettings.minSlides) === 1 ? 1 : 2;
+      const nextIncludeSingleVideos = nextSettings.includeSingleVideos !== false;
       const nextHideAds = nextSettings.hideAds !== false;
-      if (nextMin !== minSlides || nextHideAds !== hideAds) {
+      if (
+        nextMin !== minSlides ||
+        nextIncludeSingleVideos !== includeSingleVideos ||
+        nextHideAds !== hideAds
+      ) {
         minSlides = nextMin;
+        includeSingleVideos = nextIncludeSingleVideos;
         hideAds = nextHideAds;
         scheduleScan(true);
       }
@@ -202,6 +210,21 @@
     `;
   }
 
+  function isSingleVideoPayload(payload) {
+    return Boolean(
+      payload &&
+        payload.slideCount === 1 &&
+        Array.isArray(payload.slides) &&
+        payload.slides.some((slide) => slide && slide.type === 'video')
+    );
+  }
+
+  function isEligiblePayload(payload) {
+    if (!payload) return false;
+    if (payload.slideCount >= minSlides) return true;
+    return includeSingleVideos && isSingleVideoPayload(payload);
+  }
+
   function applyButtonState(button, postId, payload) {
     const { state, label, error } = getButtonVisualState(postId);
     button.dataset.caroState = state;
@@ -209,15 +232,30 @@
 
     const slideCount = payload?.slideCount || 0;
     const hasHlsOnly = Boolean(payload?.slides?.some((s) => s.requiresHls));
-    let title = slideCount ? `Save ${slideCount} slides with Caro` : 'Save carousel with Caro';
+    const singleVideo = isSingleVideoPayload(payload);
+
+    let title;
     if (state === 'saving') {
-      title = `Saving carousel (${label || 'working'})...`;
+      title = singleVideo
+        ? `Saving video (${label || 'working'})...`
+        : `Saving carousel (${label || 'working'})...`;
     } else if (state === 'saved') {
       title = 'Saved with Caro (click to save again)';
     } else if (state === 'error') {
       title = `Caro error: ${error} (click to retry)`;
-    } else if (hasHlsOnly) {
-      title += ' (contains HLS-only video; .m3u8 URL will be saved to metadata)';
+    } else {
+      if (singleVideo) {
+        title = 'Save video with Caro';
+      } else if (slideCount === 1) {
+        title = 'Save 1 slide with Caro';
+      } else if (slideCount > 1) {
+        title = `Save ${slideCount} slides with Caro`;
+      } else {
+        title = 'Save carousel with Caro';
+      }
+      if (hasHlsOnly) {
+        title += ' (contains HLS-only video; .m3u8 URL will be saved to metadata)';
+      }
     }
 
     button.title = title;
@@ -278,7 +316,7 @@
       activeStates.set(postId, {
         state: 'error',
         label: '',
-        error: 'Carousel metadata expired from cache; scroll or reload post.'
+        error: 'Post metadata expired from cache; scroll or reload post.'
       });
       updateButtonsForPost(postId);
       return;
@@ -411,7 +449,7 @@
       const payload = peekCachedPayload(postId);
       const existingBtn = article.querySelector('.caro-save-btn');
 
-      if (!payload || payload.slideCount < minSlides) {
+      if (!isEligiblePayload(payload)) {
         if (existingBtn) {
           toRemove.push(existingBtn.closest('.caro-action-slot'));
         }

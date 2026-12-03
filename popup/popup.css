@@ -382,6 +382,11 @@ input:focus {
   cursor: pointer;
 }
 
+.switch-row.disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
 .switch-copy {
   display: flex;
   flex-direction: column;

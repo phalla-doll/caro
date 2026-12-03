@@ -4,6 +4,7 @@
   const DEFAULT_SETTINGS = {
     downloadMode: 'subfolder',
     includeMetadata: true,
+    includeSingleVideos: true,
     hideAds: true,
     baseFolder: 'X_Carousels',
     minSlides: 2,
@@ -17,6 +18,8 @@
   const downloadModeEl = document.getElementById('downloadMode');
   const baseFolderEl = document.getElementById('baseFolder');
   const minSlidesEl = document.getElementById('minSlides');
+  const includeSingleVideosRowEl = document.getElementById('includeSingleVideosRow');
+  const includeSingleVideosEl = document.getElementById('includeSingleVideos');
   const includeMetadataEl = document.getElementById('includeMetadata');
   const hideAdsEl = document.getElementById('hideAds');
   const syncModeEl = document.getElementById('syncMode');
@@ -70,7 +73,11 @@
   function updateDerivedUi() {
     const mode = downloadModeEl.value;
     const sync = syncModeEl.value;
+    const allMedia = Number(minSlidesEl.value) === 1;
     const folder = sanitizePreviewSegment(baseFolderEl.value);
+
+    includeSingleVideosEl.disabled = allMedia;
+    includeSingleVideosRowEl.classList.toggle('disabled', allMedia);
 
     cloudFieldsEl.classList.toggle('hidden', sync === 'local');
     subfolderTipEl.classList.toggle('hidden', mode !== 'subfolder' || sync === 'cloud');
@@ -89,6 +96,7 @@
       downloadMode: downloadModeEl.value === 'zip' ? 'zip' : 'subfolder',
       baseFolder: baseFolderEl.value.trim() || 'X_Carousels',
       minSlides: Number(minSlidesEl.value) === 1 ? 1 : 2,
+      includeSingleVideos: includeSingleVideosEl.checked,
       includeMetadata: includeMetadataEl.checked,
       hideAds: hideAdsEl.checked,
       syncMode: syncModeEl.value,
@@ -116,6 +124,7 @@
     setSegmentedValue('syncMode', s.syncMode);
 
     baseFolderEl.value = s.baseFolder;
+    includeSingleVideosEl.checked = s.includeSingleVideos !== false;
     includeMetadataEl.checked = Boolean(s.includeMetadata);
     hideAdsEl.checked = s.hideAds !== false;
     apiUrlEl.value = s.apiUrl || '';
@@ -149,6 +158,7 @@
 
   baseFolderEl.addEventListener('input', updateDerivedUi);
   baseFolderEl.addEventListener('change', saveLocalImmediately);
+  includeSingleVideosEl.addEventListener('change', saveLocalImmediately);
   includeMetadataEl.addEventListener('change', saveLocalImmediately);
   hideAdsEl.addEventListener('change', saveLocalImmediately);
 
