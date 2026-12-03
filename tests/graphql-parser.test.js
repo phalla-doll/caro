@@ -299,3 +299,121 @@ test('extractAdPostIdsFromGraphQL identifies promoted entries while ignoring org
 
   assert.deepEqual(extractAdPostIdsFromGraphQL(response), ['222', '333']);
 });
+
+test('extracts single-video posts at highest MP4 bitrate separately from single animated_gif posts', () => {
+  const response = {
+    instructions: [
+      {
+        entries: [
+          {
+            content: {
+              itemContent: {
+                tweet_results: {
+                  result: {
+                    rest_id: '701',
+                    core: {
+                      user_results: {
+                        result: {
+                          rest_id: '71',
+                          legacy: { screen_name: 'video_author', name: 'Video Author' }
+                        }
+                      }
+                    },
+                    legacy: {
+                      full_text: 'Single video post',
+                      created_at: 'Wed Dec 03 08:00:00 +0000 2026',
+                      extended_entities: {
+                        media: [
+                          {
+                            type: 'video',
+                            original_info: { width: 1280, height: 720 },
+                            video_info: {
+                              variants: [
+                                {
+                                  content_type: 'application/x-mpegURL',
+                                  url: 'https://video.twimg.com/ext_tw_video/701/pl/master.m3u8'
+                                },
+                                {
+                                  content_type: 'video/mp4',
+                                  bitrate: 632000,
+                                  url: 'https://video.twimg.com/ext_tw_video/701/vid/640x360/med.mp4'
+                                },
+                                {
+                                  content_type: 'video/mp4',
+                                  bitrate: 2176000,
+                                  url: 'https://video.twimg.com/ext_tw_video/701/vid/1280x720/hd.mp4'
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            content: {
+              itemContent: {
+                tweet_results: {
+                  result: {
+                    rest_id: '702',
+                    core: {
+                      user_results: {
+                        result: {
+                          rest_id: '72',
+                          legacy: { screen_name: 'gif_author', name: 'GIF Author' }
+                        }
+                      }
+                    },
+                    legacy: {
+                      full_text: 'Single GIF post',
+                      extended_entities: {
+                        media: [
+                          {
+                            type: 'animated_gif',
+                            video_info: {
+                              variants: [
+                                {
+                                  content_type: 'video/mp4',
+                                  bitrate: 0,
+                                  url: 'https://video.twimg.com/tweet_video/702.mp4'
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  };
+
+  const payloads = extractCarouselsFromGraphQL(response);
+  assert.equal(payloads.length, 2);
+
+  const videoPost = payloads.find((p) => p.postId === '701');
+  const gifPost = payloads.find((p) => p.postId === '702');
+
+  assert.equal(videoPost.slideCount, 1);
+  assert.deepEqual(videoPost.slides[0], {
+    index: 1,
+    type: 'video',
+    url: 'https://video.twimg.com/ext_tw_video/701/vid/1280x720/hd.mp4',
+    extension: 'mp4',
+    bitrate: 2176000,
+    width: 1280,
+    height: 720
+  });
+
+  assert.equal(gifPost.slideCount, 1);
+  assert.equal(gifPost.slides[0].type, 'animated_gif');
+});
