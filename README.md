@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="icons/icon128.png" width="96" height="96" alt="Caro — X Carousel Saver logo" />
+  <img src="icons/icon128.png" width="96" height="96" alt="Caro logo" />
 </p>
 
-<h1 align="center">Caro — X Carousel Saver</h1>
+<h1 align="center">Caro — Media Saver</h1>
 
 **Caro** is a lightweight **Manifest V3** Chromium extension for one-click downloads from X and Instagram. It saves X media carousels, single photos, and single videos with creator-grouped folders and optional metadata. It also saves eligible public Instagram Reels as MP4 files.
 

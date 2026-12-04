@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Caro — X Carousel Saver",
+  "name": "Caro — Media Saver",
   "version": "1.0.0",
-  "description": "Save X carousels, photos, and videos, plus eligible public Instagram Reels, with one click.",
+  "description": "Download X photos, videos, and carousels, plus eligible public Instagram Reels, in one click.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -27,7 +27,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Caro — X Carousel Saver",
+    "default_title": "Caro — Media Saver",
     "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",

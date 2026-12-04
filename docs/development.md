@@ -29,7 +29,7 @@ for f in src/*.js offscreen/*.js popup/*.js; do node --check "$f" && echo "OK $f
 ## Reloading After Local Changes
 
 1. Open `chrome://extensions`.
-2. Click **Reload** on **Caro — X Carousel Saver**.
+2. Click **Reload** on the **Caro** extension card.
 3. Refresh open `https://x.com` and `https://www.instagram.com` tabs so the updated content scripts load.
 
 ---
