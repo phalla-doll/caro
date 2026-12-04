@@ -7,9 +7,11 @@
 
   const MESSAGE_SOURCE = 'caro-interceptor';
   const MAX_CACHE_SIZE = 500;
+  const MAX_QUOTE_LINKS = 1000;
 
   // Bounded LRU cache: Map preserves insertion order; re-insert on read/write.
   const payloadCache = new Map();
+  const quoteLinkCache = new Map();
   const adPostIds = new Set();
   let savedPostIds = new Set();
   let minSlides = 2;
@@ -43,6 +45,18 @@
     payloadCache.delete(postId);
     payloadCache.set(postId, item);
     return item;
+  }
+
+  function setQuoteLink(postId, quotedPostId) {
+    if (!postId || !quotedPostId || postId === quotedPostId) return;
+    if (quoteLinkCache.has(postId)) {
+      quoteLinkCache.delete(postId);
+    }
+    quoteLinkCache.set(postId, quotedPostId);
+    if (quoteLinkCache.size > MAX_QUOTE_LINKS) {
+      const oldestKey = quoteLinkCache.keys().next().value;
+      quoteLinkCache.delete(oldestKey);
+    }
   }
 
   async function hydrateStorage() {
@@ -104,7 +118,17 @@
       }
       adPostIds.add(adId);
     }
-    if (payloads.length > 0 || incomingAds.length > 0) {
+    const quoteLinks = data.quoteLinks && typeof data.quoteLinks === 'object' ? data.quoteLinks : null;
+    let addedQuoteLinks = false;
+    if (quoteLinks) {
+      for (const [quotingId, quotedId] of Object.entries(quoteLinks)) {
+        if (quotingId && quotedId) {
+          setQuoteLink(String(quotingId), String(quotedId));
+          addedQuoteLinks = true;
+        }
+      }
+    }
+    if (payloads.length > 0 || incomingAds.length > 0 || addedQuoteLinks) {
       scheduleScan(true);
     }
   });
@@ -133,11 +157,14 @@
    * Prioritizes the `<time>` parent status link so quoted tweet links are ignored.
    */
   function extractPrimaryPostId(article) {
-    const timeEl = article.querySelector('time');
-    const timeLink = timeEl ? timeEl.closest('a[href*="/status/"]') : null;
-    if (timeLink) {
-      const match = timeLink.getAttribute('href')?.match(/\/status\/(\d+)/);
-      if (match) return match[1];
+    const timeEls = article.querySelectorAll('time');
+    for (const timeEl of timeEls) {
+      if (timeEl.closest('[role="link"], [data-testid="tweetText"]')) continue;
+      const timeLink = timeEl.closest('a[href*="/status/"]');
+      if (timeLink) {
+        const match = timeLink.getAttribute('href')?.match(/\/status\/(\d+)/);
+        if (match) return match[1];
+      }
     }
 
     // Fallback for detail view or edge layouts without <time> inside a link.
@@ -225,6 +252,35 @@
     return includeSingleVideos && isSingleVideoPayload(payload);
   }
 
+  /**
+   * Resolve the media payload for a post, falling back through quoted posts when
+   * the outer tweet has no eligible media of its own.
+   */
+  function resolveEligiblePayload(postId) {
+    if (!postId) return null;
+
+    const ownPayload = peekCachedPayload(postId);
+    if (isEligiblePayload(ownPayload)) {
+      return { payload: ownPayload, targetPostId: postId, isQuoted: false };
+    }
+
+    let currentId = postId;
+    const seen = new Set([currentId]);
+    for (let depth = 0; depth < 3; depth += 1) {
+      const quotedId = quoteLinkCache.get(currentId);
+      if (!quotedId || seen.has(quotedId)) break;
+      seen.add(quotedId);
+
+      const quotedPayload = peekCachedPayload(quotedId);
+      if (isEligiblePayload(quotedPayload)) {
+        return { payload: quotedPayload, targetPostId: quotedId, isQuoted: true };
+      }
+      currentId = quotedId;
+    }
+
+    return null;
+  }
+
   function applyButtonState(button, postId, payload) {
     const { state, label, error } = getButtonVisualState(postId);
     button.dataset.caroState = state;
@@ -233,6 +289,11 @@
     const slideCount = payload?.slideCount || 0;
     const hasHlsOnly = Boolean(payload?.slides?.some((s) => s.requiresHls));
     const singleVideo = isSingleVideoPayload(payload);
+    const isQuoted = button.dataset.caroQuoted === '1';
+    const quotedAuthorSuffix =
+      isQuoted && payload?.author?.handle && payload.author.handle !== 'unknown'
+        ? ` (@${payload.author.handle})`
+        : '';
 
     let title;
     if (state === 'saving') {
@@ -245,11 +306,17 @@
       title = `Caro error: ${error} (click to retry)`;
     } else {
       if (singleVideo) {
-        title = 'Save video with Caro';
+        title = isQuoted
+          ? `Save quoted video${quotedAuthorSuffix} with Caro`
+          : 'Save video with Caro';
       } else if (slideCount === 1) {
-        title = 'Save 1 slide with Caro';
+        title = isQuoted
+          ? `Save quoted slide${quotedAuthorSuffix} with Caro`
+          : 'Save 1 slide with Caro';
       } else if (slideCount > 1) {
-        title = `Save ${slideCount} slides with Caro`;
+        title = isQuoted
+          ? `Save ${slideCount} quoted slides${quotedAuthorSuffix} with Caro`
+          : `Save ${slideCount} slides with Caro`;
       } else {
         title = 'Save carousel with Caro';
       }
@@ -446,19 +513,22 @@
 
       if (!postId) continue;
 
-      const payload = peekCachedPayload(postId);
+      const resolved = resolveEligiblePayload(postId);
       const existingBtn = article.querySelector('.caro-save-btn');
 
-      if (!isEligiblePayload(payload)) {
+      if (!resolved) {
         if (existingBtn) {
           toRemove.push(existingBtn.closest('.caro-action-slot'));
         }
         continue;
       }
 
+      const { payload, targetPostId, isQuoted } = resolved;
+
       if (existingBtn) {
-        if (existingBtn.dataset.caroPostId !== postId) {
-          toRecycle.push({ existingBtn, postId, payload });
+        const prevIsQuoted = existingBtn.dataset.caroQuoted === '1';
+        if (existingBtn.dataset.caroPostId !== targetPostId || prevIsQuoted !== isQuoted) {
+          toRecycle.push({ existingBtn, postId: targetPostId, payload, isQuoted });
         }
         continue;
       }
@@ -467,7 +537,7 @@
       if (!actionBar) continue;
 
       const sizing = readActionBarSizing(actionBar);
-      toInsert.push({ actionBar, postId, payload, sizing });
+      toInsert.push({ actionBar, postId: targetPostId, payload, sizing, isQuoted });
     }
 
     // Pass 2: Apply all DOM mutations in a single batch.
@@ -483,12 +553,13 @@
       slot?.remove();
     }
 
-    for (const { existingBtn, postId, payload } of toRecycle) {
+    for (const { existingBtn, postId, payload, isQuoted } of toRecycle) {
       existingBtn.dataset.caroPostId = postId;
+      existingBtn.dataset.caroQuoted = isQuoted ? '1' : '0';
       applyButtonState(existingBtn, postId, payload);
     }
 
-    for (const { actionBar, postId, payload, sizing } of toInsert) {
+    for (const { actionBar, postId, payload, sizing, isQuoted } of toInsert) {
       const slot = document.createElement('div');
       slot.className = 'caro-action-slot';
       if (sizing?.btnSize) {
@@ -501,6 +572,7 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.caroPostId = postId;
+      button.dataset.caroQuoted = isQuoted ? '1' : '0';
       applyButtonState(button, postId, payload);
       button.addEventListener('click', (e) => handleSaveClick(e, button.dataset.caroPostId));
 

@@ -371,6 +371,57 @@
     return Array.from(adIds);
   }
 
+  /**
+   * Extract `{ postId -> quotedPostId }` links from tweets that quote another post.
+   */
+  function extractQuoteLinksFromGraphQL(rootData) {
+    const quoteLinks = {};
+    const visited = new Set();
+
+    function walk(node) {
+      if (!node || typeof node !== 'object' || visited.has(node)) {
+        return;
+      }
+      visited.add(node);
+
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i += 1) {
+          walk(node[i]);
+        }
+        return;
+      }
+
+      const candidate = unwrapTweetNode(node);
+      if (candidate && typeof candidate === 'object' && candidate.rest_id && candidate.legacy) {
+        const postId = String(candidate.rest_id);
+        const quotedNode = unwrapTweetNode(candidate.quoted_status_result);
+        const quotedId =
+          (quotedNode && quotedNode.rest_id ? String(quotedNode.rest_id) : '') ||
+          (candidate.legacy.quoted_status_id_str ? String(candidate.legacy.quoted_status_id_str) : '');
+
+        if (
+          quotedId &&
+          quotedId !== postId &&
+          !Object.prototype.hasOwnProperty.call(quoteLinks, postId)
+        ) {
+          quoteLinks[postId] = quotedId;
+        }
+      }
+
+      const keys = Object.keys(node);
+      for (let i = 0; i < keys.length; i += 1) {
+        const key = keys[i];
+        if (SKIP_WALK_KEYS.has(key)) {
+          continue;
+        }
+        walk(node[key]);
+      }
+    }
+
+    walk(rootData);
+    return quoteLinks;
+  }
+
   const api = {
     unwrapTweetNode,
     extractAuthor,
@@ -378,7 +429,8 @@
     normalizeMediaItem,
     buildPayloadFromTweet,
     extractCarouselsFromGraphQL,
-    extractAdPostIdsFromGraphQL
+    extractAdPostIdsFromGraphQL,
+    extractQuoteLinksFromGraphQL
   };
 
   if (typeof module === 'object' && module.exports) {

@@ -67,13 +67,19 @@
         checkAds && typeof parser.extractAdPostIdsFromGraphQL === 'function'
           ? parser.extractAdPostIdsFromGraphQL(jsonData)
           : [];
-      if (payloads.length > 0 || adPostIds.length > 0) {
+      const quoteLinks =
+        typeof parser.extractQuoteLinksFromGraphQL === 'function'
+          ? parser.extractQuoteLinksFromGraphQL(jsonData)
+          : {};
+      const hasQuoteLinks = Object.keys(quoteLinks).length > 0;
+      if (payloads.length > 0 || adPostIds.length > 0 || hasQuoteLinks) {
         window.postMessage(
           {
             source: MESSAGE_SOURCE,
             type: 'CARO_PAYLOADS',
             payloads,
-            adPostIds
+            adPostIds,
+            quoteLinks
           },
           window.location.origin
         );

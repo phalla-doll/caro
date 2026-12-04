@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const {
   resolvePhotoUrl,
   extractCarouselsFromGraphQL,
-  extractAdPostIdsFromGraphQL
+  extractAdPostIdsFromGraphQL,
+  extractQuoteLinksFromGraphQL
 } = require('../src/graphql-parser.js');
 
 test('resolvePhotoUrl upgrades name=orig and detects format query param or extension', () => {
@@ -416,4 +417,111 @@ test('extracts single-video posts at highest MP4 bitrate separately from single 
 
   assert.equal(gifPost.slideCount, 1);
   assert.equal(gifPost.slides[0].type, 'animated_gif');
+});
+
+test('extractQuoteLinksFromGraphQL links media-less outer quote tweets to quoted video posts', () => {
+  const response = {
+    data: {
+      home: {
+        home_timeline_urt: {
+          instructions: [
+            {
+              entries: [
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          __typename: 'Tweet',
+                          rest_id: '2000',
+                          core: {
+                            user_results: {
+                              result: {
+                                rest_id: '20',
+                                core: { screen_name: 'durov', name: 'Pavel Durov' }
+                              }
+                            }
+                          },
+                          legacy: {
+                            full_text: 'Deepfake. Those are my warm-up weights.',
+                            quoted_status_id_str: '1000'
+                          },
+                          quoted_status_result: {
+                            result: {
+                              __typename: 'TweetWithVisibilityResults',
+                              tweet: {
+                                rest_id: '1000',
+                                core: {
+                                  user_results: {
+                                    result: {
+                                      rest_id: '10',
+                                      core: { screen_name: 'baldshaams', name: 'baldshaams' }
+                                    }
+                                  }
+                                },
+                                legacy: {
+                                  full_text: 'Lifting weights https://t.co/abc',
+                                  extended_entities: {
+                                    media: [
+                                      {
+                                        type: 'video',
+                                        source_status_id_str: '900',
+                                        source_user_id_str: '9',
+                                        original_info: { width: 1280, height: 720 },
+                                        video_info: {
+                                          variants: [
+                                            {
+                                              content_type: 'video/mp4',
+                                              bitrate: 2176000,
+                                              url: 'https://video.twimg.com/ext_tw_video/900/vid/1280x720/hd.mp4'
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          rest_id: '3000',
+                          legacy: {
+                            full_text: 'Quote with id fallback only',
+                            quoted_status_id_str: '3001'
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  };
+
+  const payloads = extractCarouselsFromGraphQL(response);
+  assert.equal(payloads.length, 1);
+  assert.equal(payloads[0].postId, '1000');
+  assert.equal(payloads[0].author.handle, 'baldshaams');
+  assert.equal(payloads[0].slides[0].type, 'video');
+  assert.equal(payloads[0].slides[0].url, 'https://video.twimg.com/ext_tw_video/900/vid/1280x720/hd.mp4');
+
+  const quoteLinks = extractQuoteLinksFromGraphQL(response);
+  assert.deepEqual(quoteLinks, {
+    '2000': '1000',
+    '3000': '3001'
+  });
 });
