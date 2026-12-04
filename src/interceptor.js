@@ -33,6 +33,8 @@
     return (
       text.includes('"extended_entities"') ||
       text.includes('"unified_card"') ||
+      text.includes('"quoted_status_result"') ||
+      text.includes('"quoted_status_id_str"') ||
       text.includes('"promotedMetadata"') ||
       text.includes('"promoted_metadata"') ||
       text.includes('"Boosted"')

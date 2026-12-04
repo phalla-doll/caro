@@ -152,29 +152,33 @@
     updateButtonsForPost(postId);
   });
 
+  function getPrimaryStatusId(article, link) {
+    if (!article.contains(link)) return null;
+
+    // Quote cards are clickable containers inside the article. The permalink
+    // itself or the article and its ancestors can also have role="link".
+    const container = link.parentElement.closest('[role="link"], [data-testid="tweetText"]');
+    if (container !== article && article.contains(container)) return null;
+
+    return link.getAttribute('href')?.match(/\/status\/(\d+)/)?.[1] ?? null;
+  }
+
   /**
    * Extract the primary tweet's postId from an <article data-testid="tweet"> element.
-   * Prioritizes the `<time>` parent status link so quoted tweet links are ignored.
+   * Prefer the timestamp permalink to other status links in the article.
    */
   function extractPrimaryPostId(article) {
     const timeEls = article.querySelectorAll('time');
     for (const timeEl of timeEls) {
-      if (timeEl.closest('[role="link"], [data-testid="tweetText"]')) continue;
-      const timeLink = timeEl.closest('a[href*="/status/"]');
-      if (timeLink) {
-        const match = timeLink.getAttribute('href')?.match(/\/status\/(\d+)/);
-        if (match) return match[1];
-      }
+      const postId = getPrimaryStatusId(article, timeEl.closest('a[href*="/status/"]'));
+      if (postId) return postId;
     }
 
     // Fallback for detail view or edge layouts without <time> inside a link.
     const statusLinks = article.querySelectorAll('a[href*="/status/"]');
     for (const link of statusLinks) {
-      const href = link.getAttribute('href') || '';
-      const match = href.match(/\/status\/(\d+)/);
-      if (match && !link.closest('[role="link"], [data-testid="tweetText"]')) {
-        return match[1];
-      }
+      const postId = getPrimaryStatusId(article, link);
+      if (postId) return postId;
     }
     return null;
   }
