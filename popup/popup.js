@@ -4,6 +4,7 @@
   const DEFAULT_SETTINGS = {
     downloadMode: 'subfolder',
     includeMetadata: true,
+    includeSinglePhotos: true,
     includeSingleVideos: true,
     hideAds: true,
     baseFolder: 'X_Carousels',
@@ -18,6 +19,8 @@
   const downloadModeEl = document.getElementById('downloadMode');
   const baseFolderEl = document.getElementById('baseFolder');
   const minSlidesEl = document.getElementById('minSlides');
+  const includeSinglePhotosRowEl = document.getElementById('includeSinglePhotosRow');
+  const includeSinglePhotosEl = document.getElementById('includeSinglePhotos');
   const includeSingleVideosRowEl = document.getElementById('includeSingleVideosRow');
   const includeSingleVideosEl = document.getElementById('includeSingleVideos');
   const includeMetadataEl = document.getElementById('includeMetadata');
@@ -76,6 +79,8 @@
     const allMedia = Number(minSlidesEl.value) === 1;
     const folder = sanitizePreviewSegment(baseFolderEl.value);
 
+    includeSinglePhotosEl.disabled = allMedia;
+    includeSinglePhotosRowEl.classList.toggle('disabled', allMedia);
     includeSingleVideosEl.disabled = allMedia;
     includeSingleVideosRowEl.classList.toggle('disabled', allMedia);
 
@@ -96,6 +101,7 @@
       downloadMode: downloadModeEl.value === 'zip' ? 'zip' : 'subfolder',
       baseFolder: baseFolderEl.value.trim() || 'X_Carousels',
       minSlides: Number(minSlidesEl.value) === 1 ? 1 : 2,
+      includeSinglePhotos: includeSinglePhotosEl.checked,
       includeSingleVideos: includeSingleVideosEl.checked,
       includeMetadata: includeMetadataEl.checked,
       hideAds: hideAdsEl.checked,
@@ -124,6 +130,7 @@
     setSegmentedValue('syncMode', s.syncMode);
 
     baseFolderEl.value = s.baseFolder;
+    includeSinglePhotosEl.checked = s.includeSinglePhotos !== false;
     includeSingleVideosEl.checked = s.includeSingleVideos !== false;
     includeMetadataEl.checked = Boolean(s.includeMetadata);
     hideAdsEl.checked = s.hideAds !== false;
@@ -158,6 +165,7 @@
 
   baseFolderEl.addEventListener('input', updateDerivedUi);
   baseFolderEl.addEventListener('change', saveLocalImmediately);
+  includeSinglePhotosEl.addEventListener('change', saveLocalImmediately);
   includeSingleVideosEl.addEventListener('change', saveLocalImmediately);
   includeMetadataEl.addEventListener('change', saveLocalImmediately);
   hideAdsEl.addEventListener('change', saveLocalImmediately);

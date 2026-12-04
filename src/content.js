@@ -15,6 +15,7 @@
   const adPostIds = new Set();
   let savedPostIds = new Set();
   let minSlides = 2;
+  let includeSinglePhotos = true;
   let includeSingleVideos = true;
   let hideAds = true;
   let scanTimerId = null;
@@ -63,10 +64,11 @@
     try {
       const data = await chrome.storage.local.get({
         savedPostIds: [],
-        settings: { minSlides: 2, includeSingleVideos: true, hideAds: true }
+        settings: { minSlides: 2, includeSinglePhotos: true, includeSingleVideos: true, hideAds: true }
       });
       savedPostIds = new Set(Array.isArray(data.savedPostIds) ? data.savedPostIds : []);
       minSlides = Number(data.settings?.minSlides) === 1 ? 1 : 2;
+      includeSinglePhotos = data.settings?.includeSinglePhotos !== false;
       includeSingleVideos = data.settings?.includeSingleVideos !== false;
       hideAds = data.settings?.hideAds !== false;
       scheduleScan(true);
@@ -85,14 +87,17 @@
     if (changes.settings) {
       const nextSettings = changes.settings.newValue || {};
       const nextMin = Number(nextSettings.minSlides) === 1 ? 1 : 2;
+      const nextIncludeSinglePhotos = nextSettings.includeSinglePhotos !== false;
       const nextIncludeSingleVideos = nextSettings.includeSingleVideos !== false;
       const nextHideAds = nextSettings.hideAds !== false;
       if (
         nextMin !== minSlides ||
+        nextIncludeSinglePhotos !== includeSinglePhotos ||
         nextIncludeSingleVideos !== includeSingleVideos ||
         nextHideAds !== hideAds
       ) {
         minSlides = nextMin;
+        includeSinglePhotos = nextIncludeSinglePhotos;
         includeSingleVideos = nextIncludeSingleVideos;
         hideAds = nextHideAds;
         scheduleScan(true);
@@ -241,19 +246,16 @@
     `;
   }
 
-  function isSingleVideoPayload(payload) {
-    return Boolean(
-      payload &&
-        payload.slideCount === 1 &&
-        Array.isArray(payload.slides) &&
-        payload.slides.some((slide) => slide && slide.type === 'video')
-    );
+  function getSingleMediaType(payload) {
+    if (payload?.slideCount !== 1 || !Array.isArray(payload.slides)) return;
+    return payload.slides[0]?.type;
   }
 
   function isEligiblePayload(payload) {
     if (!payload) return false;
     if (payload.slideCount >= minSlides) return true;
-    return includeSingleVideos && isSingleVideoPayload(payload);
+    const type = getSingleMediaType(payload);
+    return (includeSinglePhotos && type === 'photo') || (includeSingleVideos && type === 'video');
   }
 
   /**
@@ -292,7 +294,8 @@
 
     const slideCount = payload?.slideCount || 0;
     const hasHlsOnly = Boolean(payload?.slides?.some((s) => s.requiresHls));
-    const singleVideo = isSingleVideoPayload(payload);
+    const type = getSingleMediaType(payload);
+    const singleMediaLabel = type === 'photo' || type === 'video' ? type : '';
     const isQuoted = button.dataset.caroQuoted === '1';
     const quotedAuthorSuffix =
       isQuoted && payload?.author?.handle && payload.author.handle !== 'unknown'
@@ -301,18 +304,16 @@
 
     let title;
     if (state === 'saving') {
-      title = singleVideo
-        ? `Saving video (${label || 'working'})...`
-        : `Saving carousel (${label || 'working'})...`;
+      title = `Saving ${singleMediaLabel || 'carousel'} (${label || 'working'})...`;
     } else if (state === 'saved') {
       title = 'Saved with Caro (click to save again)';
     } else if (state === 'error') {
       title = `Caro error: ${error} (click to retry)`;
     } else {
-      if (singleVideo) {
+      if (singleMediaLabel) {
         title = isQuoted
-          ? `Save quoted video${quotedAuthorSuffix} with Caro`
-          : 'Save video with Caro';
+          ? `Save quoted ${singleMediaLabel}${quotedAuthorSuffix} with Caro`
+          : `Save ${singleMediaLabel} with Caro`;
       } else if (slideCount === 1) {
         title = isQuoted
           ? `Save quoted slide${quotedAuthorSuffix} with Caro`

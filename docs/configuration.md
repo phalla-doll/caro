@@ -9,8 +9,9 @@ Click the **Caro** icon in the Chrome toolbar to configure preferences (persiste
 | Setting | Options / Default | Description |
 | :--- | :--- | :--- |
 | **Format** (`downloadMode`) | `Subfolder` (default) / `ZIP Archive` | Save individual files into a subfolder or bundle them into one `.zip` archive per post. |
-| **Show Button On** (`minSlides`) | `Carousels (2+)` (default) / `All Media (1+)` | Minimum number of media slides required before injecting the Save button. |
-| **Include Single Videos** (`includeSingleVideos`) | `On` (default) / `Off` | When **Show Button On** is `Carousels (2+)`, also shows the Save button on single-video posts (excludes `animated_gif` and single photos). |
+| **Show Button On** (`minSlides`) | `Carousels (2+)` (default) / `All Media (1+)` | Shows the Save button for carousels plus any enabled single-media types, or for all supported media. |
+| **Include Single Photos** (`includeSinglePhotos`) | `On` (default) / `Off` | In `Carousels (2+)` mode, also shows the Save button on posts with one photo. |
+| **Include Single Videos** (`includeSingleVideos`) | `On` (default) / `Off` | In `Carousels (2+)` mode, also shows the Save button on posts with one video. Single GIFs are available in `All Media (1+)` mode. |
 | **Base Folder** (`baseFolder`) | `X_Carousels` | Root subfolder inside Chrome's `Downloads/` directory (live path preview updates as you type). |
 | **Include `metadata.json`** | `On` (default) / `Off` | Saves full post metadata (author, caption, timestamps, original URLs) alongside media. |
 | **Hide Promoted Ads** | `On` (default) / `Off` | Locally hides promoted and boosted ad posts on `x.com` via CSS. |
