@@ -4,7 +4,7 @@
 
 <h1 align="center">Caro — X Carousel Saver</h1>
 
-**Caro** is a lightweight, zero-build-step **Manifest V3** Chromium extension for one-click saving of X (`x.com`) organic media carousels, single photos, and single videos in highest quality—preserving slide order, creator-grouped folders, and metadata.
+**Caro** is a lightweight **Manifest V3** Chromium extension for one-click downloads from X and Instagram. It saves X media carousels, single photos, and single videos with creator-grouped folders and optional metadata. It also saves eligible public Instagram Reels as MP4 files.
 
 ---
 
@@ -12,8 +12,9 @@
 
 * **Highest-Quality Capture:** Passive `MAIN`-world GraphQL interception resolves photos (`?name=orig`), highest-bitrate `.mp4` videos/GIFs, `unified_card` carousels, and `.m3u8` HLS flags.
 * **Creator-Grouped Output:** Saves to `Downloads/X_Carousels/{handle}/{postId}/` (or `{postId}.zip`) with optional `metadata.json` so every file traces back to its source post.
-* **`x.com`-Only & Low CPU:** Runs exclusively on `https://x.com/*` tabs with idle JSON parsing, coalesced DOM scans, batched layout reads, and Slicing-by-8 CRC-32.
-* **Optional Ad Hiding & Cloud Sync:** Locally hides promoted and `Boosted` posts via CSS (zero extra network requests), plus optional Phase 2 sync (`POST /api/carousels`).
+* **Instagram Reels:** Saves the highest-quality complete MP4 available for eligible public Reels, with a download button in the action bar.
+* **Low CPU:** Uses idle JSON parsing, coalesced DOM scans, batched layout reads, and Slicing-by-8 CRC-32.
+* **Ad Hiding & Cloud Sync:** Hides promoted posts on X with local CSS. Optional Phase 2 sync uses `POST /api/carousels`.
 
 ---
 
@@ -21,9 +22,11 @@
 
 1. Open `chrome://extensions` in Chrome, Brave, or Edge and enable **Developer mode**.
 2. Click **Load unpacked** and select the cloned `caro` project root directory.
-3. Open `https://x.com` — qualifying posts show the Caro download button in their bottom action bar.
+3. Open `https://x.com` or `https://www.instagram.com`. Look for the Caro download icon in the action bar of a supported X post or an Instagram Reel in the feed or Reels viewer.
 
 > **Tip:** For Subfolder mode, disable Chrome's *"Ask where to save each file before downloading"* in `chrome://settings/downloads` (or switch to **ZIP Archive** in the Caro popup).
+
+Instagram Reel downloads are enabled by default and start with one click when a complete MP4 is available. To turn them off, open **Instagram → Download Reels** in the Caro popup.
 
 ---
 
@@ -31,7 +34,7 @@
 
 | Guide | Contents |
 | :--- | :--- |
-| [Configuration & Output](docs/configuration.md) | Popup settings, Subfolder vs ZIP directory layouts, `metadata.json` contract, and [Phase 2 SQL schema](phase2/schema.sql). |
-| [Architecture & Permissions](docs/architecture.md) | 3-layer MV3 interception pipeline, media resolution rules, project file table, and Chrome permissions explained. |
-| [Performance, Ad Hiding & Safety](docs/performance-and-safety.md) | `x.com`-only scope, CPU/reflow optimizations, promoted/`Boosted` ad filtering, account safety, and known limitations. |
+| [Configuration & Output](docs/configuration.md) | Popup settings, X and Instagram download paths, `metadata.json` contract, and [Phase 2 SQL schema](phase2/schema.sql). |
+| [Architecture & Permissions](docs/architecture.md) | X and Instagram download flows, media selection, and Chrome permissions. |
+| [Performance, Ad Hiding & Safety](docs/performance-and-safety.md) | Site access, scroll performance, X promoted ad filtering, and known limitations. |
 | [Development & Testing](docs/development.md) | Tech stack, `node:test` & syntax checks, extension reload steps, and [icon preview](icons/logo-preview.html). |

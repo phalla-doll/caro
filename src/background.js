@@ -1,3 +1,7 @@
+import './instagram-reels.js';
+
+const { getReelShortcode, getReelVideoUrl } = globalThis.CaroInstagramReels;
+
 const DEFAULT_SETTINGS = {
   downloadMode: 'subfolder', // 'subfolder' | 'zip'
   includeMetadata: true,
@@ -265,6 +269,38 @@ chrome.downloads.onChanged.addListener((delta) => {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message) return false;
+
+  if (message.type === 'CARO_SAVE_REEL') {
+    const { reel } = message;
+    const shortcode = reel?.shortcode;
+    const url = getReelVideoUrl(reel?.videoUrl);
+    if (
+      sender.frameId !== 0 || sender.origin !== 'https://www.instagram.com' ||
+      !shortcode || getReelShortcode(`/reel/${shortcode}/`) !== shortcode || !url ||
+      (reel.downloadAllowed !== true && reel.downloadAllowed !== null)
+    ) {
+      sendResponse({ ok: false, error: 'This Reel could not be verified for download.' });
+      return false;
+    }
+
+    (async () => {
+      try {
+        const { instagramReelsEnabled } = await chrome.storage.local.get({ instagramReelsEnabled: true });
+        if (instagramReelsEnabled === false) throw new Error('Enable Reel downloads in Caro settings.');
+        const author = sanitizePathSegment(reel.username, 'unknown');
+        await downloadViaChrome({
+          url,
+          filename: `Instagram_Reels/${author}/${shortcode}.mp4`,
+          conflictAction: 'uniquify',
+          saveAs: false
+        });
+        sendResponse({ ok: true });
+      } catch (error) {
+        sendResponse({ ok: false, error: error?.message || 'Download did not start. Click to retry.' });
+      }
+    })();
+    return true;
+  }
 
   if (message.type === 'CARO_ZIP_PROGRESS') {
     const label = message.label || `${message.done}/${message.total}`;

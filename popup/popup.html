@@ -14,8 +14,8 @@
         <div class="brand-text">
           <div class="title-row">
             <h1>Caro</h1>
-            <span class="scope-badge" title="Active only on x.com tabs">
-              <span class="scope-dot"></span>x.com
+            <span id="scopeBadge" class="scope-badge" title="Active on x.com and Instagram">
+              <span class="scope-dot"></span><span id="scopeLabel">x.com + Instagram</span>
             </span>
           </div>
           <p class="subtitle">X Carousel Saver</p>
@@ -112,7 +112,7 @@
         <label class="switch-row">
           <div class="switch-copy">
             <span class="switch-title">Hide Promoted Ads</span>
-            <span class="switch-desc">Hide sponsored ad posts on x.com timelines</span>
+            <span class="switch-desc">Hide sponsored posts on X</span>
           </div>
           <span class="switch">
             <input id="hideAds" name="hideAds" type="checkbox" />
@@ -123,6 +123,23 @@
         <div id="subfolderTip" class="callout">
           Disable Chrome's <strong>Ask where to save each file</strong> setting to skip per-file save prompts.
         </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Instagram</h2>
+        </div>
+        <label class="switch-row">
+          <div class="switch-copy">
+            <span class="switch-title">Download Reels</span>
+            <span class="switch-desc">Save eligible public Reels as MP4 files</span>
+          </div>
+          <span class="switch">
+            <input id="instagramReelsEnabled" type="checkbox" disabled />
+            <span class="switch-track"></span>
+          </span>
+        </label>
+        <p id="instagramStatus" class="status" role="status" aria-live="polite"></p>
       </section>
 
       <!-- Cloud Sync Card -->

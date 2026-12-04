@@ -14,7 +14,7 @@
 ## Running Tests & Syntax Checks
 
 ```bash
-# Run all unit tests (GraphQL parser, Boosted/Ad extraction, Slicing-by-8 CRC-32, and `unzip -t` ZIP verification)
+# Run X GraphQL and ad parsing, Instagram Reel eligibility and MP4 ranking, and ZIP tests
 node --test tests/*.test.js
 
 # Validate manifest.json
@@ -30,7 +30,7 @@ for f in src/*.js offscreen/*.js popup/*.js; do node --check "$f" && echo "OK $f
 
 1. Open `chrome://extensions`.
 2. Click **Reload** on **Caro — X Carousel Saver**.
-3. Refresh any open `https://x.com` tab so the `MAIN` and `ISOLATED` content scripts re-attach cleanly.
+3. Refresh open `https://x.com` and `https://www.instagram.com` tabs so the updated content scripts load.
 
 ---
 

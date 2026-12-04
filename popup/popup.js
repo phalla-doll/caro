@@ -25,6 +25,10 @@
   const includeSingleVideosEl = document.getElementById('includeSingleVideos');
   const includeMetadataEl = document.getElementById('includeMetadata');
   const hideAdsEl = document.getElementById('hideAds');
+  const instagramReelsEnabledEl = document.getElementById('instagramReelsEnabled');
+  const instagramStatusEl = document.getElementById('instagramStatus');
+  const scopeBadgeEl = document.getElementById('scopeBadge');
+  const scopeLabelEl = document.getElementById('scopeLabel');
   const syncModeEl = document.getElementById('syncMode');
   const cloudFieldsEl = document.getElementById('cloudFields');
   const subfolderTipEl = document.getElementById('subfolderTip');
@@ -121,7 +125,8 @@
   async function loadState() {
     const data = await chrome.storage.local.get({
       settings: DEFAULT_SETTINGS,
-      savedPostIds: []
+      savedPostIds: [],
+      instagramReelsEnabled: true
     });
     const s = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
 
@@ -137,8 +142,35 @@
     apiUrlEl.value = s.apiUrl || '';
     apiKeyEl.value = s.apiKey || '';
     savedCountEl.textContent = String(Array.isArray(data.savedPostIds) ? data.savedPostIds.length : 0);
+    updateInstagramSwitch(data.instagramReelsEnabled !== false);
+    instagramReelsEnabledEl.disabled = false;
 
     updateDerivedUi();
+  }
+
+  function updateInstagramSwitch(enabled) {
+    instagramReelsEnabledEl.checked = enabled;
+    scopeLabelEl.textContent = enabled ? 'x.com + Instagram' : 'x.com';
+    scopeBadgeEl.title = enabled ? 'Active on x.com and Instagram' : 'Active on x.com';
+  }
+
+  async function saveInstagramSetting() {
+    const enable = instagramReelsEnabledEl.checked;
+    instagramReelsEnabledEl.disabled = true;
+    instagramStatusEl.classList.remove('error');
+    instagramStatusEl.textContent = '';
+
+    try {
+      await chrome.storage.local.set({ instagramReelsEnabled: enable });
+      updateInstagramSwitch(enable);
+      instagramStatusEl.textContent = enable ? 'Reel downloads enabled.' : 'Reel downloads disabled.';
+    } catch (error) {
+      updateInstagramSwitch(!enable);
+      instagramStatusEl.classList.add('error');
+      instagramStatusEl.textContent = error?.message || 'Could not update Reel downloads.';
+    } finally {
+      instagramReelsEnabledEl.disabled = false;
+    }
   }
 
   async function ensureApiOriginPermission(rawUrl) {
@@ -169,6 +201,7 @@
   includeSingleVideosEl.addEventListener('change', saveLocalImmediately);
   includeMetadataEl.addEventListener('change', saveLocalImmediately);
   hideAdsEl.addEventListener('change', saveLocalImmediately);
+  instagramReelsEnabledEl.addEventListener('change', saveInstagramSetting);
 
   toggleKeyBtn.addEventListener('click', () => {
     apiKeyEl.type = apiKeyEl.type === 'password' ? 'text' : 'password';

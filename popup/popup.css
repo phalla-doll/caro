@@ -539,6 +539,10 @@ input:focus {
   color: var(--success);
 }
 
+#instagramStatus:empty {
+  display: none;
+}
+
 .status.error {
   color: var(--danger);
 }

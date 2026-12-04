@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Caro — X Carousel Saver",
   "version": "1.0.0",
-  "description": "One-click saving of X (Twitter) organic multi-media carousels in highest quality, preserving slide order and metadata.",
+  "description": "Save X carousels, photos, and videos, plus eligible public Instagram Reels, with one click.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -15,7 +15,8 @@
   ],
   "host_permissions": [
     "https://x.com/*",
-    "https://*.twimg.com/*"
+    "https://*.twimg.com/*",
+    "https://www.instagram.com/*"
   ],
   "optional_host_permissions": [
     "https://*/*",
@@ -55,6 +56,20 @@
       ],
       "css": [
         "src/styles.css"
+      ],
+      "world": "ISOLATED",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.instagram.com/*"
+      ],
+      "js": [
+        "src/instagram-reels.js",
+        "src/instagram-content.js"
+      ],
+      "css": [
+        "src/instagram.css"
       ],
       "world": "ISOLATED",
       "run_at": "document_idle"

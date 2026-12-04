@@ -14,7 +14,8 @@ Click the **Caro** icon in the Chrome toolbar to configure preferences (persiste
 | **Include Single Videos** (`includeSingleVideos`) | `On` (default) / `Off` | In `Carousels (2+)` mode, also shows the Save button on posts with one video. Single GIFs are available in `All Media (1+)` mode. |
 | **Base Folder** (`baseFolder`) | `X_Carousels` | Root subfolder inside Chrome's `Downloads/` directory (live path preview updates as you type). |
 | **Include `metadata.json`** | `On` (default) / `Off` | Saves full post metadata (author, caption, timestamps, original URLs) alongside media. |
-| **Hide Promoted Ads** | `On` (default) / `Off` | Locally hides promoted and boosted ad posts on `x.com` via CSS. |
+| **Hide Promoted Ads** | `On` (default) / `Off` | Hides promoted and boosted posts on X. |
+| **Instagram → Download Reels** (`instagramReelsEnabled`) | `On` (default) / `Off` | Shows the download icon in the Reel action bar in the feed and Reels viewer. |
 | **Cloud Sync** (`syncMode`) | `Local` (default) / `Both` / `Cloud` | Choose local-only downloads, local + cloud sync, or cloud-only sync. |
 | **API Endpoint URL** (`apiUrl`) | URL (optional) | Phase 2 backend endpoint (`POST /api/carousels`); Caro requests optional host permission on save. |
 | **Personal API Key** (`apiKey`) | Secret token (optional) | Sent as both `Authorization: Bearer <key>` and `X-API-Key: <key>` (includes show/hide toggle). |
@@ -47,6 +48,12 @@ Downloads/
 ```
 
 Each folder or archive groups by `{author_handle}` and `{postId}` so every saved file traces back to `https://x.com/{author_handle}/status/{postId}`.
+
+### Instagram Reels
+
+Click the Reel download icon to start saving. Caro can save public Reels with a complete MP4 when Instagram reports no explicit download restriction. If eligibility is unknown when Caro shows the button, it checks when you click.
+
+Reels save directly to `Downloads/Instagram_Reels/{username}/{shortcode}.mp4`. Caro checks higher resolutions first and uses bitrate to rank variants at the same resolution. It tries the next candidate when one is unavailable and checks the public Reel page for fresh links if the loaded candidates fail. Subfolder, ZIP, metadata, and Cloud Sync settings apply to X downloads.
 
 ---
 
