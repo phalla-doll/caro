@@ -146,3 +146,8 @@ test('does not reuse the loaded URLs when a refreshed post is unavailable', () =
   assert.deepEqual(mergeTikTokVideoSources(fresh, loaded), { ...sources(), blocked: true });
   assert.equal(mergeTikTokVideoSources(null, loaded), loaded);
 });
+
+test('leaves incomplete hydration eligible for a fresh post lookup', () => {
+  assert.equal(getTikTokVideoSources(wrapVideo({}, { video: undefined }), postId), null);
+  assert.equal(getTikTokVideoSources(wrapVideo({ playAddr: `${cdn}clean` }, { privateItem: undefined }), postId), null);
+});

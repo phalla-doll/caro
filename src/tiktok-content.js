@@ -100,6 +100,56 @@
     }
   }
 
+  async function readOpenedPage(video, signal) {
+    if (signal.aborted) return null;
+    const token = crypto.randomUUID();
+    const cancel = () => {
+      chrome.runtime.sendMessage({ type: 'CARO_CANCEL_TIKTOK_LOOKUP', token }).catch(() => {});
+    };
+    signal.addEventListener('abort', cancel, { once: true });
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: 'CARO_RESOLVE_TIKTOK', postPath: video.path, token
+      });
+      return signal.aborted ? null : response;
+    } catch {
+      return null;
+    } finally {
+      signal.removeEventListener('abort', cancel);
+    }
+  }
+
+  async function sendOpenedPageSources(video, token) {
+    const fromPage = () => readVideoSources(document.getElementById(hydrationId)?.textContent, video);
+    let sources = fromPage();
+    if (!sources?.blocked && !sources?.cleanUrls.length && !sources?.regularUrls.length) {
+      await waitForOpenedPlayer(video);
+      sources = fromPage() ?? sources;
+      if (!sources?.blocked && !sources?.cleanUrls.length && !sources?.regularUrls.length) {
+        sources = await readPublicPage(video, AbortSignal.timeout(6500)) ?? sources;
+      }
+    }
+    await chrome.runtime.sendMessage({ type: 'CARO_TIKTOK_PAGE_SOURCES', token, sources });
+  }
+
+  function waitForOpenedPlayer(video) {
+    const selector = `[id^="xgwrapper-"][id$="-${video.id}"] video`;
+    if (document.querySelector(selector)?.readyState) return Promise.resolve();
+    return new Promise((resolve) => {
+      const deadline = AbortSignal.timeout(4500);
+      function finish() {
+        document.removeEventListener('loadedmetadata', onMetadata, true);
+        deadline.removeEventListener('abort', finish);
+        resolve();
+      }
+      function onMetadata(event) {
+        if (event.target?.matches?.(selector)) finish();
+      }
+      deadline.addEventListener('abort', finish, { once: true });
+      document.addEventListener('loadedmetadata', onMetadata, true);
+    });
+  }
+
   async function fetchMp4(url, signal) {
     const connection = new AbortController();
     const connectTimeout = setTimeout(() => connection.abort(), 10000);
@@ -137,7 +187,13 @@
     }
 
     // Refresh missing or stale playback URLs before trying the regular video.
-    const fresh = await readPublicPage(video, signal);
+    let fresh = await readPublicPage(video, signal);
+    let lookupError;
+    if (feed && !fresh?.blocked && !fresh?.cleanUrls.length && !fresh?.regularUrls.length) {
+      const lookup = await readOpenedPage(video, signal);
+      fresh = lookup?.sources ?? fresh;
+      lookupError = lookup?.error;
+    }
     const sources = mergeTikTokVideoSources(fresh, loaded);
     const clean = sources?.cleanUrls ?? [];
     const regular = sources?.regularUrls ?? [];
@@ -153,7 +209,9 @@
       if (blob) return { blob, regular: true };
     }
     signal.throwIfAborted();
-    if (!firstUrl && !clean.length && !regular.length) throw new Error('TikTok did not provide a downloadable MP4 for this video.');
+    if (!firstUrl && !clean.length && !regular.length) {
+      throw new Error(lookupError || 'TikTok did not provide a downloadable MP4 for this video.');
+    }
     throw new Error('Could not fetch a complete video from TikTok. Click to retry.');
   }
 
@@ -253,6 +311,13 @@
     route = nextRoute;
     if (feed) document.addEventListener('scrollend', onFeedScrollEnd, true);
     mountButton();
+  }
+
+  const lookupToken = location.hash.match(/^#caro-tiktok=([a-f0-9-]{36})$/i)?.[1];
+  const lookupPost = lookupToken && getTikTokPost(location.href);
+  if (lookupPost) {
+    sendOpenedPageSources(lookupPost, lookupToken).catch(() => {});
+    return;
   }
 
   window.navigation?.addEventListener('currententrychange', updateRoute);

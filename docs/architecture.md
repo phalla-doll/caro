@@ -45,7 +45,7 @@
 ## TikTok Video Download Flow
 
 1. Caro adds a save button to the TikTok feed and individual video pages. The feed shares one action bar across posts. On click, Caro reads the post ID from the visible player and the author from the action bar.
-2. On click, Caro reads the matching public post from TikTok's embedded JSON and ranks its playback MP4s by resolution, bitrate, and frame rate. If playback data is missing or the top URL fails, it fetches fresh post data before trying the remaining renditions. The dedicated download and explicitly watermarked renditions serve as fallbacks.
+2. On click, Caro reads the matching public post from TikTok's embedded JSON and ranks its playback MP4s by resolution, bitrate, and frame rate. If playback data is missing or the top URL fails, it fetches fresh post data before trying the remaining renditions. When the feed lookup returns no sources, Caro opens the post in a temporary tab to read its playback data, then closes the tab and returns to the feed. The dedicated download and explicitly watermarked renditions serve as fallbacks.
 3. The content script fetches the complete MP4 in the TikTok tab and hands its blob URL to the service worker. The worker verifies the sender, post ID, and blob origin, then saves the file through `chrome.downloads`.
 
 ---

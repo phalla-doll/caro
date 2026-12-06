@@ -98,9 +98,10 @@
     if (!item) return null;
     const author = item.author?.uniqueId;
     if (username && typeof author === 'string' && author.toLowerCase() !== username.toLowerCase()) return null;
-    if (item.privateItem !== false || item.secret || item.forFriend ||
+    if (item.privateItem === true || item.secret || item.forFriend ||
         item.isProhibited || item.takeDown || item.author?.privateAccount === true ||
-        item.imagePost || !item.video) return { blocked: true, cleanUrls: [], regularUrls: [] };
+        item.imagePost) return { blocked: true, cleanUrls: [], regularUrls: [] };
+    if (item.privateItem !== false || !item.video) return null;
 
     const video = item.video;
     const downloads = [video.downloadAddr, video.download?.url].map(getMp4Address).filter(Boolean);

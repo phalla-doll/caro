@@ -19,6 +19,7 @@ const DEFAULT_SETTINGS = {
 // Track blob URLs created in offscreen document so we revoke them after download completes.
 const pendingBlobDownloads = new Map();
 const pendingTikTokDownloads = new Map();
+const pendingTikTokLookups = new Map();
 // Ensure Chrome preserves Caro's author/post subfolder path during filename determination.
 const expectedPathsByUrl = new Map();
 let activeZipBuilds = 0;
@@ -103,6 +104,46 @@ function waitForTikTokDownload(id) {
     pendingTikTokDownloads.set(id, onState);
     // A local blob may finish before Chrome returns the download ID.
     chrome.downloads.search({ id }).then(([item]) => onState(item?.state)).catch(() => {});
+  });
+}
+
+async function closeTikTokLookupTab(tabId, openerId) {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (tab?.active) await chrome.tabs.update(openerId, { active: true }).catch(() => {});
+  await chrome.tabs.remove(tabId).catch(() => {});
+}
+
+function resolveTikTokPage(post, token, opener) {
+  return new Promise((resolve) => {
+    const lookup = { post, openerId: opener.id, tabId: null, finish };
+    const timeout = setTimeout(() => finish(null, 'TikTok’s video page took too long to open.'), 15000);
+    pendingTikTokLookups.set(token, lookup);
+
+    function finish(sources, error = '') {
+      if (pendingTikTokLookups.get(token) !== lookup) return;
+      clearTimeout(timeout);
+      pendingTikTokLookups.delete(token);
+      if (lookup.tabId === null) {
+        resolve({ sources, error });
+        return;
+      }
+      closeTikTokLookupTab(lookup.tabId, opener.id)
+        .finally(() => resolve({ sources, error }));
+    }
+
+    chrome.tabs.create({
+      active: opener.active !== false,
+      windowId: opener.windowId,
+      url: `${tiktokOrigin}${post.path}#caro-tiktok=${token}`
+    }).then((tab) => {
+      if (pendingTikTokLookups.get(token) !== lookup) {
+        // A fast page can send its sources before Chrome returns the new tab.
+        if (lookup.tabId !== tab.id) return closeTikTokLookupTab(tab.id, opener.id);
+        return;
+      }
+      lookup.tabId = tab.id;
+      return chrome.tabs.update(tab.id, { muted: true }).catch(() => {});
+    }).catch((error) => finish(null, error.message || 'Could not open TikTok’s video page.'));
   });
 }
 
@@ -291,8 +332,41 @@ chrome.downloads.onChanged.addListener((delta) => {
   }
 });
 
+chrome.tabs.onRemoved.addListener((tabId) => {
+  for (const lookup of pendingTikTokLookups.values()) {
+    if (tabId === lookup.openerId || tabId === lookup.tabId) lookup.finish(null);
+  }
+});
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message) return false;
+
+  if (message.type === 'CARO_RESOLVE_TIKTOK') {
+    const post = getTikTokPost(message.postPath);
+    const { token } = message;
+    if (sender.frameId !== 0 || sender.origin !== tiktokOrigin || !isTikTokFeed(sender.url) ||
+        !sender.tab || !post || typeof token !== 'string' || !/^[a-f0-9-]{36}$/i.test(token) ||
+        pendingTikTokLookups.has(token)) {
+      sendResponse({ sources: null });
+      return false;
+    }
+    resolveTikTokPage(post, token, sender.tab).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'CARO_TIKTOK_PAGE_SOURCES' || message.type === 'CARO_CANCEL_TIKTOK_LOOKUP') {
+    const lookup = pendingTikTokLookups.get(message.token);
+    if (!lookup || sender.frameId !== 0 || sender.origin !== tiktokOrigin) return false;
+    if (message.type === 'CARO_CANCEL_TIKTOK_LOOKUP' && sender.tab?.id === lookup.openerId) lookup.finish(null);
+    const helperId = sender.tab?.id;
+    if (message.type === 'CARO_TIKTOK_PAGE_SOURCES' && typeof helperId === 'number' &&
+        (lookup.tabId === null || helperId === lookup.tabId) &&
+        getTikTokPost(sender.url)?.path === lookup.post.path) {
+      lookup.tabId = helperId;
+      lookup.finish(message.sources ?? null, message.sources ? '' : 'TikTok’s video page did not expose its playback data.');
+    }
+    return false;
+  }
 
   if (message.type === 'CARO_SAVE_TIKTOK') {
     const post = getTikTokPost(message.postPath);
