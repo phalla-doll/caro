@@ -14,7 +14,7 @@
 ## Running Tests & Syntax Checks
 
 ```bash
-# Run X GraphQL and ad parsing, Instagram Reel eligibility and MP4 ranking, and ZIP tests
+# Run X parsing, Instagram and TikTok media selection, and ZIP tests
 node --test tests/*.test.js
 
 # Validate manifest.json
@@ -30,7 +30,7 @@ for f in src/*.js offscreen/*.js popup/*.js; do node --check "$f" && echo "OK $f
 
 1. Open `chrome://extensions`.
 2. Click **Reload** on the **Caro** extension card.
-3. Refresh open `https://x.com` and `https://www.instagram.com` tabs so the updated content scripts load.
+3. Refresh open X, Instagram, and TikTok tabs so the updated content scripts load.
 
 ---
 

@@ -42,18 +42,25 @@
 2. On click, Caro uses embedded Reel data when available and fetches the public Reel page if the data is missing or the loaded MP4 links are unavailable. It checks complete MP4 candidates in order of resolution and bitrate.
 3. The content script sends `CARO_SAVE_REEL` to the service worker. The worker checks the top-level Instagram sender, the download setting, the Reel shortcode, and the CDN URL before saving the MP4 through `chrome.downloads`.
 
+## TikTok Video Download Flow
+
+1. Caro adds a save button to the TikTok feed and individual video pages. The feed shares one action bar across posts. On click, Caro reads the post ID from the visible player and the author from the action bar.
+2. On click, Caro reads the matching public post from TikTok's embedded JSON and ranks its playback MP4s by resolution, bitrate, and frame rate. If playback data is missing or the top URL fails, it fetches fresh post data before trying the remaining renditions. The dedicated download and explicitly watermarked renditions serve as fallbacks.
+3. The content script fetches the complete MP4 in the TikTok tab and hands its blob URL to the service worker. The worker verifies the sender, post ID, and blob origin, then saves the file through `chrome.downloads`.
+
 ---
 
 ## Project Layout
 
 | Path | Role |
 | :--- | :--- |
-| `manifest.json` | MV3 manifest, permissions, and content script registration for X and Instagram. |
+| `manifest.json` | MV3 manifest, permissions, and content script registration. |
 | `src/graphql-parser.js` | Recursive GraphQL parser (`extractCarouselsFromGraphQL`), ad ID extractor (`extractAdPostIdsFromGraphQL`), media resolver, and `unified_card` fallback. |
 | `src/interceptor.js` | Wraps `window.fetch` and `XMLHttpRequest` on `x.com` GraphQL endpoints at `document_start`, pre-filtering before idle JSON parsing. |
 | `src/content.js` | Bounded 500-post LRU cache, DOM-to-`postId` matching, `postId`-keyed ad hiding, action-bar button injection, and batched layout reads. |
 | `src/styles.css` | Action-bar button, spinner, checkmark, error, badge, and `.caro-hidden-ad` styles using CSS variables synced to sibling buttons. |
 | `src/instagram-reels.js`, `src/instagram-content.js`, `src/instagram.css` | Parse Reel permalinks, rank MP4s, place and style the action button, and request downloads through the service worker. |
+| `src/tiktok-videos.js`, `src/tiktok-content.js`, `src/tiktok.css` | Match TikTok post IDs, rank playback MP4s, and handle the video download action. |
 | `src/background.js` | Download orchestration, `onDeterminingFilename` path lock, offscreen lifecycle cleanup, and Phase 2 cloud sync. |
 | `src/zip-store.js` | Zero-dependency STORE-mode `.zip` archive builder (`createZipBlob`, `createZipUint8Array`) with Slicing-by-8 CRC-32. |
 | `offscreen/offscreen.html` & `offscreen/offscreen.js` | Fetches slide media concurrently (max 3) and creates downloadable `blob:` URLs for ZIP mode. |
@@ -66,8 +73,8 @@
 
 ## Permissions Explained
 
-* `downloads` — Saves X media, `metadata.json`, ZIP archives, and Instagram Reel MP4s to their respective folders in Chrome's `Downloads/` directory. `onDeterminingFilename` preserves the requested paths.
+* `downloads` — Saves media, metadata, and ZIP files to their respective folders in Chrome's `Downloads/` directory. `onDeterminingFilename` preserves the requested paths.
 * `storage` — Persists user settings and `savedPostIds` checkmark history in `chrome.storage.local`.
 * `offscreen` — Runs a short-lived Offscreen Document during ZIP builds so `URL.createObjectURL(zipBlob)` works in MV3, then closes it automatically once downloads finish.
-* `host_permissions` — Supports content scripts on `https://x.com/*` and `https://www.instagram.com/*`, and media fetching from `https://*.twimg.com/*` for ZIP packaging.
+* `host_permissions` — Supports content scripts on X, Instagram, and TikTok, and media fetching from `https://*.twimg.com/*` for ZIP packaging. TikTok MP4 requests use the TikTok tab's browser session.
 * `optional_host_permissions` (`https://*/*`, `http://localhost/*`) — Allows Caro to request the configured Cloud Sync API origin when needed.

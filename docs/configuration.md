@@ -55,6 +55,10 @@ Click the Reel download icon to start saving. Caro can save public Reels with a 
 
 Reels save directly to `Downloads/Instagram_Reels/{username}/{shortcode}.mp4`. Caro checks higher resolutions first and uses bitrate to rank variants at the same resolution. It tries the next candidate when one is unavailable and checks the public Reel page for fresh links if the loaded candidates fail. Subfolder, ZIP, metadata, and Cloud Sync settings apply to X downloads.
 
+### TikTok Videos
+
+In the TikTok feed or on an individual public video page, click the Caro download icon in the action bar. Caro prefers the highest-quality watermark-free MP4 and falls back to TikTok's regular video when needed. Files save directly to `Downloads/TikTok/{username}/{postId}.mp4`.
+
 ---
 
 ## Normalized Payload (`metadata.json` & Cloud API Body)
