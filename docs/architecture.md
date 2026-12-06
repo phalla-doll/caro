@@ -55,7 +55,7 @@
 | Path | Role |
 | :--- | :--- |
 | `manifest.json` | MV3 manifest, permissions, and content script registration. |
-| `src/graphql-parser.js` | Recursive GraphQL parser (`extractCarouselsFromGraphQL`), ad ID extractor (`extractAdPostIdsFromGraphQL`), media resolver, and `unified_card` fallback. |
+| `src/graphql-parser.js` | Single-pass GraphQL extraction for media, ad IDs, and quote links, with a `unified_card` fallback. |
 | `src/interceptor.js` | Wraps `window.fetch` and `XMLHttpRequest` on `x.com` GraphQL endpoints at `document_start`, pre-filtering before idle JSON parsing. |
 | `src/content.js` | Bounded 500-post LRU cache, DOM-to-`postId` matching, `postId`-keyed ad hiding, action-bar button injection, and batched layout reads. |
 | `src/styles.css` | Action-bar button, spinner, checkmark, error, badge, and `.caro-hidden-ad` styles using CSS variables synced to sibling buttons. |
@@ -63,7 +63,7 @@
 | `src/tiktok-videos.js`, `src/tiktok-content.js`, `src/tiktok.css` | Match TikTok post IDs, rank playback MP4s, and handle the video download action. |
 | `src/background.js` | Download orchestration, `onDeterminingFilename` path lock, offscreen lifecycle cleanup, and Phase 2 cloud sync. |
 | `src/zip-store.js` | Zero-dependency STORE-mode `.zip` archive builder (`createZipBlob`, `createZipUint8Array`) with Slicing-by-8 CRC-32. |
-| `offscreen/offscreen.html` & `offscreen/offscreen.js` | Fetches slide media concurrently (max 3) and creates downloadable `blob:` URLs for ZIP mode. |
+| `offscreen/offscreen.html` & `offscreen/offscreen.js` | Builds one ZIP at a time with up to three concurrent slide fetches and creates downloadable `blob:` URLs. |
 | `popup/popup.html`, `popup.css`, `popup.js` | Neutral monochrome settings popup with segmented controls, live output path preview, and two-step history clear. |
 | `icons/icon16.png`, `icon48.png`, `icon128.png` | Transparent Layered Deck + X Cutout icons (plus `icons/logo-preview.html`). |
 | `phase2/schema.sql` | Reference PostgreSQL/Supabase schema (`posts` and `media_slides` tables). |

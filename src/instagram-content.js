@@ -32,20 +32,62 @@
   let main = null;
   let scanFrame = null;
   let viewerScrollTimer = null;
+  let activeShortcode = null;
+  let scanAllCards = false;
+  const dirtyCards = new Set();
   const reelsByCard = new Map();
   const pageObserver = new MutationObserver((mutations) => {
-    if (!main?.isConnected || mutations.some(({ removedNodes }) => [...removedNodes].some((node) => node.contains(main)))) {
+    if (!main?.isConnected) {
       observeFeed();
+      return;
+    }
+    for (const { removedNodes } of mutations) {
+      for (const node of removedNodes) {
+        if (node.contains(main)) {
+          observeFeed();
+          return;
+        }
+      }
     }
   });
   const feedObserver = new MutationObserver((mutations) => {
-    if (mutations.some(affectsFeed)) scheduleScan();
+    if (scanAllCards) return;
+    let scanViewer = false;
+    for (const mutation of mutations) {
+      const card = mutation.target.closest('article');
+      if (card || activeShortcode) {
+        if (affectsFeed(mutation)) {
+          if (card) dirtyCards.add(card);
+          scanViewer ||= Boolean(activeShortcode);
+        }
+      }
+      if (mutation.type === 'childList') {
+        collectCards(mutation.addedNodes);
+        collectCards(mutation.removedNodes);
+      }
+      if (dirtyCards.size >= 250) {
+        scanAllCards = true;
+        dirtyCards.clear();
+        break;
+      }
+    }
+    if (scanAllCards || dirtyCards.size || scanViewer) scheduleScan();
   });
 
-  function clearState(card) {
+  function collectCards(nodes) {
+    for (const node of nodes) {
+      if (node.nodeType !== Node.ELEMENT_NODE || node.matches(buttonSelector)) continue;
+      if (node.matches('article')) dirtyCards.add(node);
+      if (node.childElementCount) {
+        for (const card of node.querySelectorAll('article')) dirtyCards.add(card);
+      }
+    }
+  }
+
+  function clearState(card, removedButtons) {
     const state = reelsByCard.get(card);
     state?.downloadRequest?.abort();
-    state?.button?.remove();
+    if (state?.button) removedButtons.push(state.button);
     reelsByCard.delete(card);
   }
 
@@ -267,10 +309,10 @@
     anchor.after(button);
   }
 
-  function renderReel(card, shortcode, action, readInlineReel) {
+  function renderReel(card, shortcode, action, readInlineReel, removedButtons) {
     let state = reelsByCard.get(card);
     if (state?.shortcode !== shortcode) {
-      clearState(card);
+      clearState(card, removedButtons);
       state = { card, shortcode, reel: readInlineReel(shortcode), button: null };
       reelsByCard.set(card, state);
     }
@@ -319,10 +361,15 @@
         childList: true, subtree: true, attributeFilter: ['href', 'aria-label']
       });
     }
+    scanAllCards = true;
+    dirtyCards.clear();
     scheduleScan();
   }
 
   function handleNavigation() {
+    activeShortcode = getReelShortcode(location.href);
+    if (activeShortcode) window.addEventListener('scroll', scanViewerOnScroll, { capture: true, passive: true });
+    else window.removeEventListener('scroll', scanViewerOnScroll, true);
     observeFeed();
     scheduleScan();
   }
@@ -330,35 +377,42 @@
   function scan() {
     scanFrame = null;
     if (!reelsEnabled) return;
-    const cards = main?.querySelectorAll('article') || [];
-
-    const activeShortcode = getReelShortcode(location.href);
-    const activeCards = new Set();
+    if (scanAllCards) {
+      dirtyCards.clear();
+      for (const card of main?.querySelectorAll('article') || []) dirtyCards.add(card);
+      for (const card of reelsByCard.keys()) {
+        if (card) dirtyCards.add(card);
+      }
+      scanAllCards = false;
+    }
     const placements = [];
+    const removedButtons = [];
     let mediaScripts;
     const readInlineReel = (code) => readPageData(mediaScripts ||= getMediaScripts(document), code);
-    let hasActiveCard = false;
-    for (const card of cards) {
-      const shortcode = getCardShortcode(card);
+    for (const card of dirtyCards) {
+      const shortcode = main?.contains(card) && getCardShortcode(card);
       const action = shortcode && findReelAction(card);
-      if (!action) continue;
-      activeCards.add(card);
-      const placement = renderReel(card, shortcode, action, readInlineReel);
-      if (placement) placements.push(placement);
-      if (shortcode === activeShortcode) hasActiveCard = true;
-    }
-
-    if (main && activeShortcode && !hasActiveCard) {
-      const action = findReelAction(main, activeShortcode);
-      if (action && !activeCards.has(action.closest('article'))) {
-        activeCards.add(null);
-        const placement = renderReel(null, activeShortcode, action, readInlineReel);
-        if (placement) placements.push(placement);
+      if (!action) {
+        clearState(card, removedButtons);
+        continue;
       }
+      const placement = renderReel(card, shortcode, action, readInlineReel, removedButtons);
+      if (placement) placements.push(placement);
     }
-    for (const card of reelsByCard.keys()) {
-      if (!activeCards.has(card)) clearState(card);
+    dirtyCards.clear();
+
+    const hasActiveCard = activeShortcode && Array.from(reelsByCard.values()).some(
+      (state) => state.card && state.shortcode === activeShortcode
+    );
+    const viewerAction = main && activeShortcode && !hasActiveCard && findReelAction(main, activeShortcode);
+    const viewerCard = viewerAction && viewerAction.closest('article');
+    if (viewerAction && (!viewerCard || !reelsByCard.has(viewerCard))) {
+      const placement = renderReel(null, activeShortcode, viewerAction, readInlineReel, removedButtons);
+      if (placement) placements.push(placement);
+    } else {
+      clearState(null, removedButtons);
     }
+    for (const button of removedButtons) button.remove();
     for (const placement of placements) insertButton(placement);
   }
 
@@ -371,11 +425,10 @@
   }
 
   function scanViewerOnScroll() {
-    if (viewerScrollTimer !== null || !getReelShortcode(location.href)) return;
-    if (main?.querySelector('article')) return;
+    if (viewerScrollTimer !== null) return;
     viewerScrollTimer = setTimeout(() => {
       viewerScrollTimer = null;
-      scheduleScan();
+      if (activeShortcode && !main?.querySelector('article')) scheduleScan();
     }, 80);
   }
 
@@ -384,8 +437,7 @@
     reelsEnabled = enabled;
     if (enabled) {
       window.navigation?.addEventListener('currententrychange', handleNavigation);
-      window.addEventListener('scroll', scanViewerOnScroll, { capture: true, passive: true });
-      observeFeed();
+      handleNavigation();
       return;
     }
 
@@ -396,9 +448,14 @@
     pageObserver.disconnect();
     feedObserver.disconnect();
     main = null;
+    activeShortcode = null;
+    scanAllCards = false;
+    dirtyCards.clear();
     if (scanFrame !== null) cancelAnimationFrame(scanFrame);
     scanFrame = null;
-    for (const card of reelsByCard.keys()) clearState(card);
+    const removedButtons = [];
+    for (const card of reelsByCard.keys()) clearState(card, removedButtons);
+    for (const button of removedButtons) button.remove();
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {

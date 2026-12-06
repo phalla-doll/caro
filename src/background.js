@@ -18,11 +18,17 @@ const DEFAULT_SETTINGS = {
 
 // Track blob URLs created in offscreen document so we revoke them after download completes.
 const pendingBlobDownloads = new Map();
+const zipDownloadStorageKey = 'pendingZipDownloads';
 const pendingTikTokDownloads = new Map();
 const pendingTikTokLookups = new Map();
 // Ensure Chrome preserves Caro's author/post subfolder path during filename determination.
 const expectedPathsByUrl = new Map();
-let activeZipBuilds = 0;
+let zipQueue = Promise.resolve();
+let queuedZipBuilds = 0;
+let offscreenClosing = null;
+let offscreenUsed = false;
+let zipDownloadsLoaded = null;
+let savedHistoryWrite = Promise.resolve();
 
 function sanitizePathSegment(value, fallback = 'item') {
   const cleaned = String(value || '')
@@ -47,11 +53,14 @@ async function getSettings() {
   return { ...DEFAULT_SETTINGS, ...(stored.settings || {}) };
 }
 
-async function markPostSaved(postId) {
-  const data = await chrome.storage.local.get({ savedPostIds: [] });
-  const set = new Set(Array.isArray(data.savedPostIds) ? data.savedPostIds : []);
-  set.add(postId);
-  await chrome.storage.local.set({ savedPostIds: Array.from(set) });
+function markPostSaved(postId) {
+  const write = savedHistoryWrite.then(async () => {
+    const { savedPostIds } = await chrome.storage.local.get({ savedPostIds: [] });
+    const ids = Array.isArray(savedPostIds) ? savedPostIds : [];
+    if (!ids.includes(postId)) await chrome.storage.local.set({ savedPostIds: [...ids, postId] });
+  });
+  savedHistoryWrite = write.catch(() => {});
+  return write;
 }
 
 function notifyTabProgress(tabId, postId, state, label = '', error = '') {
@@ -147,23 +156,54 @@ function resolveTikTokPage(post, token, opener) {
   });
 }
 
-let offscreenCreating = null;
-
 async function ensureOffscreenDocument() {
-  const existing = await chrome.offscreen.hasDocument();
-  if (existing) return;
-  if (!offscreenCreating) {
-    offscreenCreating = chrome.offscreen
-      .createDocument({
-        url: 'offscreen/offscreen.html',
-        reasons: ['BLOBS'],
-        justification: 'Build ZIP archives from fetched media blobs and create downloadable object URLs.'
-      })
-      .finally(() => {
-        offscreenCreating = null;
-      });
+  await offscreenClosing;
+  if (!(await chrome.offscreen.hasDocument())) {
+    await chrome.offscreen.createDocument({
+      url: 'offscreen/offscreen.html',
+      reasons: ['BLOBS'],
+      justification: 'Build ZIP archives from fetched media blobs and create downloadable object URLs.'
+    });
   }
-  await offscreenCreating;
+  offscreenUsed = true;
+}
+
+function closeOffscreenIfIdle() {
+  if (queuedZipBuilds || pendingBlobDownloads.size || !offscreenUsed) return;
+  offscreenUsed = false;
+  offscreenClosing = chrome.offscreen.closeDocument().catch(() => {}).finally(() => {
+    offscreenClosing = null;
+  });
+}
+
+function loadPendingZipDownloads() {
+  zipDownloadsLoaded ??= chrome.storage.session.get({ [zipDownloadStorageKey]: [] }).then((stored) => {
+    for (const [id, blobUrl] of stored[zipDownloadStorageKey]) pendingBlobDownloads.set(id, blobUrl);
+    offscreenUsed ||= pendingBlobDownloads.size > 0;
+  }).catch(() => {});
+  return zipDownloadsLoaded;
+}
+
+function storePendingZipDownloads() {
+  return chrome.storage.session.set({ [zipDownloadStorageKey]: [...pendingBlobDownloads] }).catch(() => {});
+}
+
+function revokeZipBlob(blobUrl) {
+  return chrome.runtime.sendMessage({
+    target: 'offscreen',
+    type: 'CARO_REVOKE_BLOB_URL',
+    blobUrl
+  }).catch(() => {});
+}
+
+async function finishZipDownload(downloadId, state) {
+  if (state !== 'complete' && state !== 'interrupted') return;
+  await loadPendingZipDownloads();
+  const blobUrl = pendingBlobDownloads.get(downloadId);
+  if (!blobUrl) return;
+  pendingBlobDownloads.delete(downloadId);
+  await Promise.all([storePendingZipDownloads(), revokeZipBlob(blobUrl)]);
+  closeOffscreenIfIdle();
 }
 
 async function saveSubfolderMode(payload, settings, tabId) {
@@ -221,7 +261,17 @@ async function saveSubfolderMode(payload, settings, tabId) {
   }
 }
 
-async function saveZipMode(payload, settings, tabId) {
+function saveZipMode(payload, settings, tabId) {
+  queuedZipBuilds += 1;
+  const job = zipQueue.then(() => buildZipDownload(payload, settings, tabId)).finally(() => {
+    queuedZipBuilds -= 1;
+    closeOffscreenIfIdle();
+  });
+  zipQueue = job.catch(() => {});
+  return job;
+}
+
+async function buildZipDownload(payload, settings, tabId) {
   const downloadable = payload.slides.filter((s) => !s.requiresHls && s.url);
   if (downloadable.length === 0) {
     if (payload.slides.some((s) => s.requiresHls)) {
@@ -230,46 +280,51 @@ async function saveZipMode(payload, settings, tabId) {
     throw new Error('No downloadable media slides found in this post.');
   }
 
+  await loadPendingZipDownloads();
   await ensureOffscreenDocument();
 
   const base = sanitizePathSegment(settings.baseFolder, 'X_Carousels');
   const handle = sanitizePathSegment(payload.author?.handle, 'unknown');
   const postId = sanitizePathSegment(payload.postId, 'post');
 
-  const slidesWithNames = payload.slides.map((slide) => ({
+  const slidesWithNames = downloadable.map((slide) => ({
     ...slide,
     filename: buildSlideFilename(slide, payload.slideCount)
   }));
 
   const metadataJson = settings.includeMetadata ? JSON.stringify(payload, null, 2) : '';
 
-  activeZipBuilds += 1;
-  let response;
-  try {
-    response = await chrome.runtime.sendMessage({
-      target: 'offscreen',
-      type: 'CARO_BUILD_ZIP',
-      postId: payload.postId,
-      tabId,
-      slides: slidesWithNames,
-      metadataJson
-    });
-  } finally {
-    activeZipBuilds -= 1;
-  }
+  const response = await chrome.runtime.sendMessage({
+    target: 'offscreen',
+    type: 'CARO_BUILD_ZIP',
+    postId: payload.postId,
+    tabId,
+    slides: slidesWithNames,
+    metadataJson
+  });
 
   if (!response || !response.ok || !response.blobUrl) {
     throw new Error(response?.error || 'Failed to build ZIP archive');
   }
 
-  const downloadId = await downloadViaChrome({
-    url: response.blobUrl,
-    filename: `${base}/${handle}/${postId}.zip`,
-    conflictAction: 'uniquify',
-    saveAs: false
-  });
-
-  pendingBlobDownloads.set(downloadId, response.blobUrl);
+  try {
+    const downloadId = await downloadViaChrome({
+      url: response.blobUrl,
+      filename: `${base}/${handle}/${postId}.zip`,
+      conflictAction: 'uniquify',
+      saveAs: false
+    });
+    pendingBlobDownloads.set(downloadId, response.blobUrl);
+    const stored = storePendingZipDownloads();
+    // A small local archive can finish before Chrome returns the download ID.
+    chrome.downloads.search({ id: downloadId }).then(([item]) =>
+      finishZipDownload(downloadId, item?.state)
+    ).catch(() => {});
+    await stored;
+  } catch (error) {
+    await revokeZipBlob(response.blobUrl);
+    throw error;
+  }
 }
 
 async function syncToCloud(payload, settings) {
@@ -311,25 +366,10 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
 });
 
 chrome.downloads.onChanged.addListener((delta) => {
-  pendingTikTokDownloads.get(delta?.id)?.(delta.state?.current);
-  if (!delta || !delta.id || !pendingBlobDownloads.has(delta.id)) return;
   const state = delta.state?.current;
-  if (state === 'complete' || state === 'interrupted') {
-    const blobUrl = pendingBlobDownloads.get(delta.id);
-    pendingBlobDownloads.delete(delta.id);
-    chrome.runtime
-      .sendMessage({
-        target: 'offscreen',
-        type: 'CARO_REVOKE_BLOB_URL',
-        blobUrl
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (activeZipBuilds === 0 && pendingBlobDownloads.size === 0) {
-          chrome.offscreen.closeDocument().catch(() => {});
-        }
-      });
-  }
+  if (!state) return;
+  pendingTikTokDownloads.get(delta.id)?.(state);
+  void finishZipDownload(delta.id, state);
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {

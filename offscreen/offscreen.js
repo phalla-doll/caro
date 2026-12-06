@@ -4,18 +4,18 @@
   const CONCURRENCY = 3;
 
   async function fetchSlidesWithLimit(slides, onProgress) {
-    const downloadable = slides.filter((s) => !s.requiresHls && s.url);
-    const results = new Array(downloadable.length);
+    const controller = new AbortController();
+    const results = new Array(slides.length);
     let completed = 0;
     let nextIndex = 0;
 
     async function worker() {
-      while (nextIndex < downloadable.length) {
+      while (nextIndex < slides.length) {
         const current = nextIndex;
         nextIndex += 1;
-        const slide = downloadable[current];
+        const slide = slides[current];
 
-        const response = await fetch(slide.url);
+        const response = await fetch(slide.url, { signal: controller.signal });
         if (!response.ok) {
           throw new Error(`Failed slide ${slide.index}: HTTP ${response.status}`);
         }
@@ -25,16 +25,22 @@
           data: new Uint8Array(buffer)
         };
         completed += 1;
-        onProgress(completed, downloadable.length);
+        onProgress(completed, slides.length);
       }
     }
 
     const workers = [];
-    const count = Math.min(CONCURRENCY, downloadable.length);
+    const count = Math.min(CONCURRENCY, slides.length);
     for (let i = 0; i < count; i += 1) {
       workers.push(worker());
     }
-    await Promise.all(workers);
+    try {
+      await Promise.all(workers);
+    } catch (error) {
+      controller.abort();
+      await Promise.allSettled(workers);
+      throw error;
+    }
     return results;
   }
 

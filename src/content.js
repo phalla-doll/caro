@@ -6,8 +6,11 @@
   }
 
   const MESSAGE_SOURCE = 'caro-interceptor';
+  const tweetSelector = 'article[data-testid="tweet"]';
+  const ignoredMutationSelector = '.caro-action-slot, [data-testid="videoPlayer"]';
   const MAX_CACHE_SIZE = 500;
   const MAX_QUOTE_LINKS = 1000;
+  const MAX_DIRTY_ARTICLES = 250;
 
   // Bounded LRU cache: Map preserves insertion order; re-insert on read/write.
   const payloadCache = new Map();
@@ -20,6 +23,9 @@
   let hideAds = true;
   let scanTimerId = null;
   let scanRafId = null;
+  let fullScanPending = false;
+  const dirtyArticles = new Set();
+  const domAdChecks = new WeakMap();
 
   // Track active save button states by postId so re-renders preserve UI feedback.
   const activeStates = new Map();
@@ -133,7 +139,7 @@
         }
       }
     }
-    if (payloads.length > 0 || incomingAds.length > 0 || addedQuoteLinks) {
+    if (payloads.length > 0 || (hideAds && incomingAds.length > 0) || addedQuoteLinks) {
       scheduleScan(true);
     }
   });
@@ -270,6 +276,7 @@
       return { payload: ownPayload, targetPostId: postId, isQuoted: false };
     }
 
+    if (!quoteLinkCache.has(postId)) return null;
     let currentId = postId;
     const seen = new Set([currentId]);
     for (let depth = 0; depth < 3; depth += 1) {
@@ -480,9 +487,9 @@
 
   function injectButtons() {
     scanRafId = null;
-    if (!hideAds && payloadCache.size === 0) return;
-
-    const articles = document.querySelectorAll('article[data-testid="tweet"]');
+    const articles = fullScanPending ? document.querySelectorAll(tweetSelector) : Array.from(dirtyArticles);
+    fullScanPending = false;
+    dirtyArticles.clear();
     const toHide = [];
     const toUnhide = [];
     const toRemove = [];
@@ -491,19 +498,18 @@
 
     // Pass 1: Read DOM and layout measurements without mutating DOM (avoids forced reflows).
     for (const article of articles) {
+      if (!article.isConnected) continue;
       const postId = extractPrimaryPostId(article);
       const isMarkedAd = article.classList.contains('caro-hidden-ad');
 
       let domIsAd = false;
       if (hideAds) {
-        if (postId && article.dataset.caroCheckedPostId === postId) {
-          domIsAd = article.dataset.caroIsDomAd === '1';
+        const checked = domAdChecks.get(article);
+        if (postId && checked?.postId === postId) {
+          domIsAd = checked.isAd;
         } else {
           domIsAd = isDomAdTweet(article);
-          if (postId) {
-            article.dataset.caroCheckedPostId = postId;
-            article.dataset.caroIsDomAd = domIsAd ? '1' : '0';
-          }
+          if (postId) domAdChecks.set(article, { postId, isAd: domIsAd });
         }
       }
 
@@ -515,8 +521,6 @@
       if (isMarkedAd) {
         toUnhide.push(article);
       }
-
-      if (!postId) continue;
 
       const resolved = resolveEligiblePayload(postId);
       const existingBtn = article.querySelector('.caro-save-btn');
@@ -588,6 +592,8 @@
 
   function scheduleScan(immediate = false) {
     if (immediate) {
+      fullScanPending = true;
+      dirtyArticles.clear();
       if (scanTimerId !== null) {
         clearTimeout(scanTimerId);
         scanTimerId = null;
@@ -605,37 +611,61 @@
     }, 80);
   }
 
-  function hasRelevantMutations(mutations) {
-    for (let i = 0; i < mutations.length; i += 1) {
-      const m = mutations[i];
-      if (!m.addedNodes || m.addedNodes.length === 0) continue;
-      const target = m.target;
-      if (
-        target instanceof Element &&
-        (target.closest('.caro-action-slot') || target.closest('[data-testid="videoPlayer"]'))
-      ) {
+  function queueArticle(article) {
+    dirtyArticles.add(article);
+    if (dirtyArticles.size >= MAX_DIRTY_ARTICLES) {
+      // A background tab may defer animation frames while mutations continue.
+      fullScanPending = true;
+      dirtyArticles.clear();
+    }
+  }
+
+  function queueMutations(mutations) {
+    for (const { type, target, addedNodes, removedNodes } of mutations) {
+      if (fullScanPending) return;
+      if (target.closest(ignoredMutationSelector)) continue;
+      const article = target.closest(tweetSelector);
+      if (type === 'attributes') {
+        if (article && target.matches('a')) queueArticle(article);
         continue;
       }
-      for (let j = 0; j < m.addedNodes.length; j += 1) {
-        const node = m.addedNodes[j];
-        if (node.nodeType === 1 && !node.classList?.contains('caro-action-slot')) {
-          return true;
+      if (hideAds && article && target.closest('[data-testid="socialContext"]')) {
+        domAdChecks.delete(article);
+        queueArticle(article);
+      }
+      for (const node of addedNodes) {
+        if (node.nodeType !== Node.ELEMENT_NODE || node.matches(ignoredMutationSelector)) continue;
+        if (article) queueArticle(article);
+        if (fullScanPending) return;
+        if (node.matches(tweetSelector)) queueArticle(node);
+        if (fullScanPending) return;
+        if (node.childElementCount) {
+          for (const tweet of node.querySelectorAll(tweetSelector)) {
+            queueArticle(tweet);
+            if (fullScanPending) return;
+          }
+        }
+      }
+      if (!article) continue;
+      for (const node of removedNodes) {
+        if (node.nodeType === Node.ELEMENT_NODE && !node.matches(ignoredMutationSelector)) {
+          queueArticle(article);
+          break;
         }
       }
     }
-    return false;
   }
 
   const observer = new MutationObserver((mutations) => {
-    if (!hideAds && payloadCache.size === 0) return;
-    if (hasRelevantMutations(mutations)) {
-      scheduleScan(false);
-    }
+    if (fullScanPending || (!hideAds && payloadCache.size === 0)) return;
+    queueMutations(mutations);
+    if (fullScanPending || dirtyArticles.size > 0) scheduleScan();
   });
 
   observer.observe(document.documentElement, {
     childList: true,
-    subtree: true
+    subtree: true,
+    attributeFilter: ['href']
   });
 
   hydrateStorage();

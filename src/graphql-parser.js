@@ -266,160 +266,81 @@
     'views'
   ]);
 
-  /**
-   * Recursively traverse an arbitrary X GraphQL response object and extract all unique
-   * post payloads, keeping nested quoted/retweeted tweets paired with their own IDs & authors.
-   */
-  function extractCarouselsFromGraphQL(rootData) {
+  // Read media, promoted IDs, and quote links in one pass over the response.
+  function extractGraphQLData(rootData, { media = true, ads = true, quotes = true } = {}) {
     const byPostId = new Map();
+    const adIds = new Set();
+    const quoteLinks = {};
     const visited = new Set();
+    const seenTweets = new Set();
 
-    function walk(node) {
-      if (!node || typeof node !== 'object') {
-        return;
-      }
-      if (visited.has(node)) {
-        return;
-      }
-      visited.add(node);
-
-      if (Array.isArray(node)) {
-        for (let i = 0; i < node.length; i += 1) {
-          walk(node[i]);
-        }
-        return;
-      }
-
-      const candidate = unwrapTweetNode(node);
-      if (candidate && typeof candidate === 'object' && candidate.rest_id && candidate.legacy) {
-        const payload = buildPayloadFromTweet(candidate);
+    function readTweet(tweet) {
+      if (media) {
+        const payload = buildPayloadFromTweet(tweet);
         if (payload) {
           const existing = byPostId.get(payload.postId);
-          // Prefer payloads with richer slide data or non-unknown handle if seen multiple times.
-          if (
-            !existing ||
-            payload.slideCount > existing.slideCount ||
-            (existing.author.handle === 'unknown' && payload.author.handle !== 'unknown')
-          ) {
+          if (!existing || payload.slideCount > existing.slideCount ||
+              (existing.author.handle === 'unknown' && payload.author.handle !== 'unknown')) {
             byPostId.set(payload.postId, payload);
           }
         }
       }
-
-      const keys = Object.keys(node);
-      for (let i = 0; i < keys.length; i += 1) {
-        const key = keys[i];
-        // Skip non-tweet subtrees once candidate tweet is handled, while still descending into
-        // nested tweet containers like quoted_status_result / retweeted_status_result.
-        if (SKIP_WALK_KEYS.has(key)) {
-          continue;
+      if (quotes) {
+        const postId = String(tweet.rest_id);
+        const quotedId = unwrapTweetNode(tweet.quoted_status_result)?.rest_id || tweet.legacy.quoted_status_id_str;
+        if (quotedId && String(quotedId) !== postId && !Object.hasOwn(quoteLinks, postId)) {
+          quoteLinks[postId] = String(quotedId);
         }
-        walk(node[key]);
+      }
+    }
+
+    function walk(node) {
+      if (!node || typeof node !== 'object' || visited.has(node)) return;
+      visited.add(node);
+
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item);
+        return;
+      }
+
+      if (media || quotes) {
+        const tweet = unwrapTweetNode(node);
+        if (tweet?.rest_id && tweet.legacy && !seenTweets.has(tweet)) {
+          seenTweets.add(tweet);
+          readTweet(tweet);
+        }
+      }
+
+      if (ads) {
+        const context = node.socialContext;
+        if (node.promotedMetadata || node.promoted_metadata ||
+            context?.text === 'Boosted' || context?.contextType === 'Boosted') {
+          const tweet = unwrapTweetNode(node.tweet_results?.result || node.tweetResult?.result || node.tweet || node);
+          if (tweet?.rest_id) adIds.add(String(tweet.rest_id));
+        }
+      }
+
+      for (const key of Object.keys(node)) {
+        if (SKIP_WALK_KEYS.has(key) || key === 'promotedMetadata' || key === 'promoted_metadata') continue;
+        const value = node[key];
+        if (value && typeof value === 'object') walk(value);
       }
     }
 
     walk(rootData);
-    return Array.from(byPostId.values());
+    return { payloads: [...byPostId.values()], adPostIds: [...adIds], quoteLinks };
   }
 
-  /**
-   * Extract tweet rest_ids for promoted/ad entries containing `promotedMetadata`.
-   */
+  function extractCarouselsFromGraphQL(rootData) {
+    return extractGraphQLData(rootData, { ads: false, quotes: false }).payloads;
+  }
+
   function extractAdPostIdsFromGraphQL(rootData) {
-    const adIds = new Set();
-    const visited = new Set();
-
-    function walk(node) {
-      if (!node || typeof node !== 'object' || visited.has(node)) {
-        return;
-      }
-      visited.add(node);
-
-      if (Array.isArray(node)) {
-        for (let i = 0; i < node.length; i += 1) {
-          walk(node[i]);
-        }
-        return;
-      }
-
-      const sc = node.socialContext;
-      const isBoostedContext =
-        sc &&
-        typeof sc === 'object' &&
-        (sc.text === 'Boosted' || sc.contextType === 'Boosted');
-
-      if (node.promotedMetadata || node.promoted_metadata || isBoostedContext) {
-        const tweetCandidate = unwrapTweetNode(
-          node.tweet_results?.result || node.tweetResult?.result || node.tweet || node
-        );
-        if (tweetCandidate && tweetCandidate.rest_id) {
-          adIds.add(String(tweetCandidate.rest_id));
-        }
-      }
-
-      const keys = Object.keys(node);
-      for (let i = 0; i < keys.length; i += 1) {
-        const key = keys[i];
-        if (SKIP_WALK_KEYS.has(key) || key === 'promotedMetadata' || key === 'promoted_metadata') {
-          continue;
-        }
-        walk(node[key]);
-      }
-    }
-
-    walk(rootData);
-    return Array.from(adIds);
+    return extractGraphQLData(rootData, { media: false, quotes: false }).adPostIds;
   }
 
-  /**
-   * Extract `{ postId -> quotedPostId }` links from tweets that quote another post.
-   */
   function extractQuoteLinksFromGraphQL(rootData) {
-    const quoteLinks = {};
-    const visited = new Set();
-
-    function walk(node) {
-      if (!node || typeof node !== 'object' || visited.has(node)) {
-        return;
-      }
-      visited.add(node);
-
-      if (Array.isArray(node)) {
-        for (let i = 0; i < node.length; i += 1) {
-          walk(node[i]);
-        }
-        return;
-      }
-
-      const candidate = unwrapTweetNode(node);
-      if (candidate && typeof candidate === 'object' && candidate.rest_id && candidate.legacy) {
-        const postId = String(candidate.rest_id);
-        const quotedNode = unwrapTweetNode(candidate.quoted_status_result);
-        const quotedId =
-          (quotedNode && quotedNode.rest_id ? String(quotedNode.rest_id) : '') ||
-          (candidate.legacy.quoted_status_id_str ? String(candidate.legacy.quoted_status_id_str) : '');
-
-        if (
-          quotedId &&
-          quotedId !== postId &&
-          !Object.prototype.hasOwnProperty.call(quoteLinks, postId)
-        ) {
-          quoteLinks[postId] = quotedId;
-        }
-      }
-
-      const keys = Object.keys(node);
-      for (let i = 0; i < keys.length; i += 1) {
-        const key = keys[i];
-        if (SKIP_WALK_KEYS.has(key)) {
-          continue;
-        }
-        walk(node[key]);
-      }
-    }
-
-    walk(rootData);
-    return quoteLinks;
+    return extractGraphQLData(rootData, { media: false, ads: false }).quoteLinks;
   }
 
   const api = {
@@ -428,6 +349,7 @@
     resolvePhotoUrl,
     normalizeMediaItem,
     buildPayloadFromTweet,
+    extractGraphQLData,
     extractCarouselsFromGraphQL,
     extractAdPostIdsFromGraphQL,
     extractQuoteLinksFromGraphQL
