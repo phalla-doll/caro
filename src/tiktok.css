@@ -1,0 +1,52 @@
+.caro-tiktok-action {
+  position: relative;
+  align-self: center;
+  flex: 0 0 auto;
+}
+
+.caro-tiktok-download {
+  display: grid;
+  place-items: center;
+  inline-size: 48px;
+  block-size: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+.caro-tiktok-download:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.caro-tiktok-download:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.caro-tiktok-download:disabled {
+  cursor: wait;
+}
+
+.caro-tiktok-status {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: calc(100% + 8px);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  inline-size: max-content;
+  max-inline-size: 180px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: #1c1c20;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.caro-tiktok-action:not(:hover, :focus-within) .caro-tiktok-status[data-state="saved"] {
+  opacity: 0;
+}

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Caro — Media Saver",
   "version": "1.0.0",
-  "description": "Download X photos, videos, and carousels, plus eligible public Instagram Reels, in one click.",
+  "description": "Save X media, eligible Instagram Reels, and eligible TikTok videos in one click.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -16,7 +16,8 @@
   "host_permissions": [
     "https://x.com/*",
     "https://*.twimg.com/*",
-    "https://www.instagram.com/*"
+    "https://www.instagram.com/*",
+    "https://www.tiktok.com/*"
   ],
   "optional_host_permissions": [
     "https://*/*",
@@ -71,6 +72,13 @@
       "css": [
         "src/instagram.css"
       ],
+      "world": "ISOLATED",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.tiktok.com/*"],
+      "js": ["src/tiktok-videos.js", "src/tiktok-content.js"],
+      "css": ["src/tiktok.css"],
       "world": "ISOLATED",
       "run_at": "document_idle"
     }

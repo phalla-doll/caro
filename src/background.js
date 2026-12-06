@@ -1,6 +1,8 @@
 import './instagram-reels.js';
+import './tiktok-videos.js';
 
 const { getReelShortcode, getReelVideoUrl } = globalThis.CaroInstagramReels;
+const { origin: tiktokOrigin, getTikTokPost, isTikTokFeed, isTikTokBlobUrl } = globalThis.CaroTikTokVideos;
 
 const DEFAULT_SETTINGS = {
   downloadMode: 'subfolder', // 'subfolder' | 'zip'
@@ -16,6 +18,7 @@ const DEFAULT_SETTINGS = {
 
 // Track blob URLs created in offscreen document so we revoke them after download completes.
 const pendingBlobDownloads = new Map();
+const pendingTikTokDownloads = new Map();
 // Ensure Chrome preserves Caro's author/post subfolder path during filename determination.
 const expectedPathsByUrl = new Map();
 let activeZipBuilds = 0;
@@ -80,6 +83,26 @@ function downloadViaChrome(options) {
         resolve(downloadId);
       }
     });
+  });
+}
+
+function waitForTikTokDownload(id) {
+  return new Promise((resolve) => {
+    function finish(result) {
+      clearTimeout(timeout);
+      pendingTikTokDownloads.delete(id);
+      resolve(result);
+    }
+
+    function onState(state) {
+      if (state === 'complete') finish({ ok: true, complete: true });
+      if (state === 'interrupted') finish({ ok: false, error: 'TikTok download interrupted. Click to retry.' });
+    }
+
+    const timeout = setTimeout(() => finish({ ok: true, complete: false }), 20000);
+    pendingTikTokDownloads.set(id, onState);
+    // A local blob may finish before Chrome returns the download ID.
+    chrome.downloads.search({ id }).then(([item]) => onState(item?.state)).catch(() => {});
   });
 }
 
@@ -247,6 +270,7 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
 });
 
 chrome.downloads.onChanged.addListener((delta) => {
+  pendingTikTokDownloads.get(delta?.id)?.(delta.state?.current);
   if (!delta || !delta.id || !pendingBlobDownloads.has(delta.id)) return;
   const state = delta.state?.current;
   if (state === 'complete' || state === 'interrupted') {
@@ -269,6 +293,33 @@ chrome.downloads.onChanged.addListener((delta) => {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message) return false;
+
+  if (message.type === 'CARO_SAVE_TIKTOK') {
+    const post = getTikTokPost(message.postPath);
+    const pagePost = getTikTokPost(sender.url);
+    if (sender.frameId !== 0 || sender.origin !== tiktokOrigin || !post ||
+        (pagePost ? pagePost.path !== post.path : !isTikTokFeed(sender.url)) ||
+        !isTikTokBlobUrl(message.blobUrl)) {
+      sendResponse({ ok: false, error: 'This TikTok video could not be verified for download.' });
+      return false;
+    }
+
+    (async () => {
+      try {
+        const author = sanitizePathSegment(post.username, 'unknown');
+        const downloadId = await downloadViaChrome({
+          url: message.blobUrl,
+          filename: `TikTok/${author}/${post.id}.mp4`,
+          conflictAction: 'uniquify',
+          saveAs: false
+        });
+        sendResponse(await waitForTikTokDownload(downloadId));
+      } catch {
+        sendResponse({ ok: false, error: 'TikTok download did not start. Click to retry.' });
+      }
+    })();
+    return true;
+  }
 
   if (message.type === 'CARO_SAVE_REEL') {
     const { reel } = message;

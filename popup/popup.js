@@ -150,8 +150,8 @@
 
   function updateInstagramSwitch(enabled) {
     instagramReelsEnabledEl.checked = enabled;
-    scopeLabelEl.textContent = enabled ? 'x.com + Instagram' : 'x.com';
-    scopeBadgeEl.title = enabled ? 'Active on x.com and Instagram' : 'Active on x.com';
+    scopeLabelEl.textContent = enabled ? 'X + Instagram + TikTok' : 'X + TikTok';
+    scopeBadgeEl.title = enabled ? 'Active on x.com, Instagram, and TikTok' : 'Active on x.com and TikTok';
   }
 
   async function saveInstagramSetting() {
