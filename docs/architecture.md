@@ -36,11 +36,11 @@
 * **Videos & GIFs:** Selects the highest-bitrate `video/mp4` variant from `video_info.variants`. If only an HLS stream (`application/x-mpegURL`) exists, marks `requiresHls: true` with extension `m3u8`.
 * **Nested Tweets & Cards:** Pairs `quoted_status_result` and `retweeted_status_result` media with each tweet's own `rest_id` and author (`user.core` and `user.legacy`), handles `TweetWithVisibilityResults` and `note_tweet` long-form captions, and supports `unified_card` carousels as a fallback.
 
-## Instagram Reel Download Flow
+## Instagram Download Flow
 
-1. The isolated content script runs at `document_idle`. It identifies Reels by their permalinks and places the download button alongside the feed or viewer action controls.
-2. On click, Caro uses embedded Reel data when available and fetches the public Reel page if the data is missing or the loaded MP4 links are unavailable. It checks complete MP4 candidates in order of resolution and bitrate.
-3. The content script sends `CARO_SAVE_REEL` to the service worker. The worker checks the top-level Instagram sender, the download setting, the Reel shortcode, and the CDN URL before saving the MP4 through `chrome.downloads`.
+1. The isolated content script runs at `document_idle`. It identifies posts by their permalinks and places the download button alongside the feed or viewer action controls.
+2. On click, Caro reads embedded post data and fetches the public post page when it needs fresh links. For photos, it reads image candidates for each photo slide in the carousel. For Reels, it checks complete MP4 candidates in order of resolution and bitrate.
+3. The content script sends the chosen CDN URLs to the service worker. The worker validates the top-level Instagram sender, the setting and post shortcode, and the CDN links before saving through `chrome.downloads`.
 
 ## TikTok Video Download Flow
 
@@ -59,7 +59,7 @@
 | `src/interceptor.js` | Wraps `window.fetch` and `XMLHttpRequest` on `x.com` GraphQL endpoints at `document_start`, pre-filtering before idle JSON parsing. |
 | `src/content.js` | Bounded 500-post LRU cache, DOM-to-`postId` matching, `postId`-keyed ad hiding, action-bar button injection, and batched layout reads. |
 | `src/styles.css` | Action-bar button, spinner, checkmark, error, badge, and `.caro-hidden-ad` styles using CSS variables synced to sibling buttons. |
-| `src/instagram-reels.js`, `src/instagram-content.js`, `src/instagram.css` | Parse Reel permalinks, rank MP4s, place and style the action button, and request downloads through the service worker. |
+| `src/instagram-photos.js`, `src/instagram-reels.js`, `src/instagram-content.js`, `src/instagram.css` | Match post permalinks, select photo and Reel assets, and place the download button. |
 | `src/tiktok-videos.js`, `src/tiktok-content.js`, `src/tiktok.css` | Match TikTok post IDs, rank playback MP4s, and handle the video download action. |
 | `src/background.js` | Download orchestration, `onDeterminingFilename` path lock, offscreen lifecycle cleanup, and Phase 2 cloud sync. |
 | `src/zip-store.js` | Zero-dependency STORE-mode `.zip` archive builder (`createZipBlob`, `createZipUint8Array`) with Slicing-by-8 CRC-32. |
@@ -67,7 +67,7 @@
 | `popup/popup.html`, `popup.css`, `popup.js` | Neutral monochrome settings popup with segmented controls, live output path preview, and two-step history clear. |
 | `icons/icon16.png`, `icon48.png`, `icon128.png` | Transparent Layered Deck + X Cutout icons (plus `icons/logo-preview.html`). |
 | `phase2/schema.sql` | Reference PostgreSQL/Supabase schema (`posts` and `media_slides` tables). |
-| `tests/graphql-parser.test.js`, `tests/instagram-reels.test.js`, `tests/zip-store.test.js` | Automated tests for X GraphQL parsing, Instagram Reel eligibility and MP4 ranking, and ZIP generation. |
+| `tests/graphql-parser.test.js`, `tests/instagram-photos.test.js`, `tests/instagram-reels.test.js`, `tests/zip-store.test.js` | Cover X GraphQL parsing, Instagram photo selection and carousel downloads, Reel eligibility and MP4 ranking, and ZIP generation. |
 
 ---
 

@@ -6,6 +6,7 @@ const test = require('node:test');
 const { setImmediate } = require('node:timers/promises');
 const vm = require('node:vm');
 const reels = require('../src/instagram-reels.js');
+const photos = require('../src/instagram-photos.js');
 const videos = require('../src/tiktok-videos.js');
 
 const workerSource = readFileSync(require.resolve('../src/background.js'), 'utf8').replace(/^import .+;$/gm, '');
@@ -68,7 +69,7 @@ function createBrowser() {
     get closeCount() { return closeCount; },
     startWorker() {
       vm.runInNewContext(workerSource, {
-        chrome, CaroInstagramReels: reels, CaroTikTokVideos: videos, setTimeout() {}
+        chrome, CaroInstagramReels: reels, CaroInstagramPhotos: photos, CaroTikTokVideos: videos, setTimeout() {}
       });
     },
     save(postId) {

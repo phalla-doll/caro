@@ -15,6 +15,7 @@ Click the **Caro** icon in the Chrome toolbar to configure preferences (persiste
 | **Base Folder** (`baseFolder`) | `X_Carousels` | Root subfolder inside Chrome's `Downloads/` directory (live path preview updates as you type). |
 | **Include `metadata.json`** | `On` (default) / `Off` | Saves full post metadata (author, caption, timestamps, original URLs) alongside media. |
 | **Hide Promoted Ads** | `On` (default) / `Off` | Hides promoted and boosted posts on X. |
+| **Instagram → Download Photos** (`instagramPhotosEnabled`) | `On` (default) / `Off` | Shows the download icon on Instagram photo posts and carousels. |
 | **Instagram → Download Reels** (`instagramReelsEnabled`) | `On` (default) / `Off` | Shows the download icon in the Reel action bar in the feed and Reels viewer. |
 | **Cloud Sync** (`syncMode`) | `Local` (default) / `Both` / `Cloud` | Choose local-only downloads, local + cloud sync, or cloud-only sync. |
 | **API Endpoint URL** (`apiUrl`) | URL (optional) | Phase 2 backend endpoint (`POST /api/carousels`); Caro requests optional host permission on save. |
@@ -48,6 +49,12 @@ Downloads/
 ```
 
 Each folder or archive groups by `{author_handle}` and `{postId}` so every saved file traces back to `https://x.com/{author_handle}/status/{postId}`.
+
+### Instagram Photos
+
+Click the Caro icon in the Instagram post's action bar. A single photo saves to `Downloads/Instagram_Photos/{username}/{shortcode}.jpg`. Carousel photos save to `Downloads/Instagram_Photos/{username}/{shortcode}/`, with filenames such as `01.jpg` and `02.jpg`. Caro uses the extension that matches the served image format.
+
+In a mixed carousel, Caro saves the photo slides. The filenames reflect their original positions, so a video in position 2 leaves a gap between `01.jpg` and `03.jpg`.
 
 ### Instagram Reels
 

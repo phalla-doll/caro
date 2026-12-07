@@ -1,7 +1,9 @@
 import './instagram-reels.js';
+import './instagram-photos.js';
 import './tiktok-videos.js';
 
 const { getReelShortcode, getReelVideoUrl } = globalThis.CaroInstagramReels;
+const { getPhotoPostShortcode, getInstagramPhotoUrl, getPhotoExtension, maxPhotoSlides } = globalThis.CaroInstagramPhotos;
 const { origin: tiktokOrigin, getTikTokPost, isTikTokFeed, isTikTokBlobUrl } = globalThis.CaroTikTokVideos;
 
 const DEFAULT_SETTINGS = {
@@ -19,7 +21,8 @@ const DEFAULT_SETTINGS = {
 // Track blob URLs created in offscreen document so we revoke them after download completes.
 const pendingBlobDownloads = new Map();
 const zipDownloadStorageKey = 'pendingZipDownloads';
-const pendingTikTokDownloads = new Map();
+const pendingDownloadStates = new Map();
+const pendingPhotoPosts = new Set();
 const pendingTikTokLookups = new Map();
 // Ensure Chrome preserves Caro's author/post subfolder path during filename determination.
 const expectedPathsByUrl = new Map();
@@ -76,18 +79,31 @@ function notifyTabProgress(tabId, postId, state, label = '', error = '') {
     .catch(() => {});
 }
 
+function forgetExpectedPath(url, entry) {
+  const entries = expectedPathsByUrl.get(url);
+  if (!entries) return;
+  entries.delete(entry);
+  if (!entries.size) expectedPathsByUrl.delete(url);
+}
+
 function downloadViaChrome(options) {
-  if (options?.url && options?.filename) {
-    expectedPathsByUrl.set(options.url, options.filename);
-    setTimeout(() => expectedPathsByUrl.delete(options.url), 30000);
+  const { url, filename } = options;
+  let entry;
+  if (url && filename) {
+    // Distinct carousel slides can share the same CDN URL.
+    entry = { filename };
+    const entries = expectedPathsByUrl.get(url) || new Set();
+    entries.add(entry);
+    expectedPathsByUrl.set(url, entries);
+    setTimeout(() => forgetExpectedPath(url, entry), 30000);
   }
   return new Promise((resolve, reject) => {
     chrome.downloads.download(options, (downloadId) => {
       if (chrome.runtime.lastError) {
-        if (options?.url) expectedPathsByUrl.delete(options.url);
+        if (entry) forgetExpectedPath(url, entry);
         reject(new Error(chrome.runtime.lastError.message));
       } else if (!downloadId) {
-        if (options?.url) expectedPathsByUrl.delete(options.url);
+        if (entry) forgetExpectedPath(url, entry);
         reject(new Error('Chrome did not start download'));
       } else {
         resolve(downloadId);
@@ -96,24 +112,78 @@ function downloadViaChrome(options) {
   });
 }
 
-function waitForTikTokDownload(id) {
+function waitForDownloadState(id) {
   return new Promise((resolve) => {
-    function finish(result) {
+    function finish(state) {
       clearTimeout(timeout);
-      pendingTikTokDownloads.delete(id);
-      resolve(result);
+      pendingDownloadStates.delete(id);
+      resolve(state);
     }
 
     function onState(state) {
-      if (state === 'complete') finish({ ok: true, complete: true });
-      if (state === 'interrupted') finish({ ok: false, error: 'TikTok download interrupted. Click to retry.' });
+      if (state === 'complete' || state === 'interrupted') finish(state);
     }
 
-    const timeout = setTimeout(() => finish({ ok: true, complete: false }), 20000);
-    pendingTikTokDownloads.set(id, onState);
-    // A local blob may finish before Chrome returns the download ID.
+    const timeout = setTimeout(() => finish('in_progress'), 20000);
+    pendingDownloadStates.set(id, onState);
+    // A small download may finish before Chrome returns the download ID.
     chrome.downloads.search({ id }).then(([item]) => onState(item?.state)).catch(() => {});
   });
+}
+
+function getPhotoFiles(post) {
+  const { shortcode, slideCount, files } = post || {};
+  if (typeof shortcode !== 'string' || getPhotoPostShortcode(`/p/${shortcode}/`) !== shortcode ||
+      !Number.isInteger(slideCount) || slideCount < 1 || slideCount > maxPhotoSlides ||
+      !Array.isArray(files) || !files.length || files.length > slideCount) return null;
+
+  const photos = new Map();
+  for (const file of files) {
+    const index = file?.index;
+    const url = getInstagramPhotoUrl(file?.url);
+    const extension = getPhotoExtension(file?.mime);
+    if (!url || !extension || !Number.isInteger(index) || index < 1 || index > slideCount || photos.has(index)) return null;
+    photos.set(index, { index, url, extension });
+  }
+  return Array.from(photos.values()).sort((left, right) => left.index - right.index);
+}
+
+async function saveInstagramPhotos(post, photos) {
+  if (pendingPhotoPosts.has(post.shortcode)) {
+    return { ok: false, error: 'This post is already downloading.' };
+  }
+  pendingPhotoPosts.add(post.shortcode);
+  try {
+    const { instagramPhotosEnabled } = await chrome.storage.local.get({ instagramPhotosEnabled: true });
+    if (instagramPhotosEnabled === false) return { ok: false, error: 'Enable photo downloads in Caro settings.' };
+
+    const author = sanitizePathSegment(post.username, 'unknown');
+    const base = `Instagram_Photos/${author}/${post.shortcode}`;
+    const downloads = [];
+    for (const photo of photos) {
+      const filename = post.slideCount === 1
+        ? `${base}.${photo.extension}`
+        : `${base}/${buildSlideFilename(photo, post.slideCount)}`;
+      try {
+        const id = await downloadViaChrome({ url: photo.url, filename, conflictAction: 'uniquify', saveAs: false });
+        downloads.push(waitForDownloadState(id).then((state) => ({ index: photo.index, state })));
+      } catch {
+        downloads.push({ index: photo.index, state: 'interrupted' });
+      }
+    }
+    const results = await Promise.all(downloads);
+    const startedIndexes = results.filter(({ state }) => state !== 'interrupted').map(({ index }) => index);
+    const failedCount = photos.length - startedIndexes.length;
+    const failedLabel = failedCount === 1 ? 'photo' : 'photos';
+    return {
+      ok: failedCount === 0,
+      startedIndexes,
+      complete: results.every(({ state }) => state === 'complete'),
+      error: failedCount ? `Could not save ${failedCount} ${failedLabel}. Click to retry.` : ''
+    };
+  } finally {
+    pendingPhotoPosts.delete(post.shortcode);
+  }
 }
 
 async function closeTikTokLookupTab(tabId, openerId) {
@@ -359,16 +429,16 @@ async function syncToCloud(payload, settings) {
 
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
   if (!item || item.byExtensionId !== chrome.runtime.id) return;
-  const expected = expectedPathsByUrl.get(item.url);
-  if (!expected) return;
-  expectedPathsByUrl.delete(item.url);
-  suggest({ filename: expected, conflictAction: 'uniquify' });
+  const entry = expectedPathsByUrl.get(item.url)?.values().next().value;
+  if (!entry) return;
+  forgetExpectedPath(item.url, entry);
+  suggest({ filename: entry.filename, conflictAction: 'uniquify' });
 });
 
 chrome.downloads.onChanged.addListener((delta) => {
   const state = delta.state?.current;
   if (!state) return;
-  pendingTikTokDownloads.get(delta.id)?.(state);
+  pendingDownloadStates.get(delta.id)?.(state);
   void finishZipDownload(delta.id, state);
 });
 
@@ -427,7 +497,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           conflictAction: 'uniquify',
           saveAs: false
         });
-        sendResponse(await waitForTikTokDownload(downloadId));
+        const state = await waitForDownloadState(downloadId);
+        sendResponse(state === 'interrupted'
+          ? { ok: false, error: 'TikTok download interrupted. Click to retry.' }
+          : { ok: true, complete: state === 'complete' });
       } catch {
         sendResponse({ ok: false, error: 'TikTok download did not start. Click to retry.' });
       }
@@ -464,6 +537,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ ok: false, error: error?.message || 'Download did not start. Click to retry.' });
       }
     })();
+    return true;
+  }
+
+  if (message.type === 'CARO_SAVE_INSTAGRAM_PHOTOS') {
+    const { post } = message;
+    const photos = sender.frameId === 0 && sender.origin === 'https://www.instagram.com' && getPhotoFiles(post);
+    if (!photos) {
+      sendResponse({ ok: false, error: 'These Instagram photos could not be verified for download.' });
+      return false;
+    }
+    saveInstagramPhotos(post, photos).then(sendResponse, () => {
+      sendResponse({ ok: false, error: 'Photo downloads did not start. Click to retry.' });
+    });
     return true;
   }
 

@@ -26,6 +26,7 @@
   const includeMetadataEl = document.getElementById('includeMetadata');
   const hideAdsEl = document.getElementById('hideAds');
   const instagramReelsEnabledEl = document.getElementById('instagramReelsEnabled');
+  const instagramPhotosEnabledEl = document.getElementById('instagramPhotosEnabled');
   const instagramStatusEl = document.getElementById('instagramStatus');
   const scopeBadgeEl = document.getElementById('scopeBadge');
   const scopeLabelEl = document.getElementById('scopeLabel');
@@ -126,7 +127,8 @@
     const data = await chrome.storage.local.get({
       settings: DEFAULT_SETTINGS,
       savedPostIds: [],
-      instagramReelsEnabled: true
+      instagramReelsEnabled: true,
+      instagramPhotosEnabled: true
     });
     const s = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
 
@@ -142,34 +144,37 @@
     apiUrlEl.value = s.apiUrl || '';
     apiKeyEl.value = s.apiKey || '';
     savedCountEl.textContent = String(Array.isArray(data.savedPostIds) ? data.savedPostIds.length : 0);
-    updateInstagramSwitch(data.instagramReelsEnabled !== false);
-    instagramReelsEnabledEl.disabled = false;
+    for (const control of [instagramPhotosEnabledEl, instagramReelsEnabledEl]) {
+      control.checked = data[control.id] !== false;
+      control.disabled = false;
+    }
+    updateInstagramScope();
 
     updateDerivedUi();
   }
 
-  function updateInstagramSwitch(enabled) {
-    instagramReelsEnabledEl.checked = enabled;
+  function updateInstagramScope() {
+    const enabled = instagramPhotosEnabledEl.checked || instagramReelsEnabledEl.checked;
     scopeLabelEl.textContent = enabled ? 'X + Instagram + TikTok' : 'X + TikTok';
     scopeBadgeEl.title = enabled ? 'Active on x.com, Instagram, and TikTok' : 'Active on x.com and TikTok';
   }
 
-  async function saveInstagramSetting() {
-    const enable = instagramReelsEnabledEl.checked;
-    instagramReelsEnabledEl.disabled = true;
+  async function saveInstagramSetting(control, label) {
+    const enable = control.checked;
+    control.disabled = true;
     instagramStatusEl.classList.remove('error');
     instagramStatusEl.textContent = '';
 
     try {
-      await chrome.storage.local.set({ instagramReelsEnabled: enable });
-      updateInstagramSwitch(enable);
-      instagramStatusEl.textContent = enable ? 'Reel downloads enabled.' : 'Reel downloads disabled.';
+      await chrome.storage.local.set({ [control.id]: enable });
+      instagramStatusEl.textContent = `${label} downloads ${enable ? 'enabled' : 'disabled'}.`;
     } catch (error) {
-      updateInstagramSwitch(!enable);
+      control.checked = !enable;
       instagramStatusEl.classList.add('error');
-      instagramStatusEl.textContent = error?.message || 'Could not update Reel downloads.';
+      instagramStatusEl.textContent = error?.message || `Could not update ${label.toLowerCase()} downloads.`;
     } finally {
-      instagramReelsEnabledEl.disabled = false;
+      control.disabled = false;
+      updateInstagramScope();
     }
   }
 
@@ -201,7 +206,8 @@
   includeSingleVideosEl.addEventListener('change', saveLocalImmediately);
   includeMetadataEl.addEventListener('change', saveLocalImmediately);
   hideAdsEl.addEventListener('change', saveLocalImmediately);
-  instagramReelsEnabledEl.addEventListener('change', saveInstagramSetting);
+  instagramReelsEnabledEl.addEventListener('change', () => saveInstagramSetting(instagramReelsEnabledEl, 'Reel'));
+  instagramPhotosEnabledEl.addEventListener('change', () => saveInstagramSetting(instagramPhotosEnabledEl, 'Photo'));
 
   toggleKeyBtn.addEventListener('click', () => {
     apiKeyEl.type = apiKeyEl.type === 'password' ? 'text' : 'password';

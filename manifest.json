@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Caro — Media Saver",
   "version": "1.0.0",
-  "description": "Save X media, eligible Instagram Reels, and eligible TikTok videos in one click.",
+  "description": "Save X media, public Instagram photos and Reels, and eligible TikTok videos in one click.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -67,6 +67,7 @@
       ],
       "js": [
         "src/instagram-reels.js",
+        "src/instagram-photos.js",
         "src/instagram-content.js"
       ],
       "css": [

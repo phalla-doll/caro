@@ -6,6 +6,7 @@ const test = require('node:test');
 const { setImmediate } = require('node:timers/promises');
 const vm = require('node:vm');
 const reels = require('../src/instagram-reels.js');
+const photos = require('../src/instagram-photos.js');
 const videos = require('../src/tiktok-videos.js');
 
 const postPath = '/@creator/video/7709389285161585951';
@@ -34,7 +35,7 @@ function openLookupWorker({ helperActive = true } = {}) {
   };
   const source = readFileSync(require.resolve('../src/background.js'), 'utf8').replace(/^import .+;$/gm, '');
   vm.runInNewContext(source, {
-    chrome, CaroInstagramReels: reels, CaroTikTokVideos: videos,
+    chrome, CaroInstagramReels: reels, CaroInstagramPhotos: photos, CaroTikTokVideos: videos,
     setTimeout() {}, clearTimeout() {}
   });
 
