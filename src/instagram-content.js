@@ -127,8 +127,26 @@
       const post = state.card.isConnected && getCardPost(state.card);
       return post?.type === state.type && post.shortcode === state.shortcode;
     }
-    return state.type.getShortcode(location.href) === state.shortcode &&
+    return getLocationShortcode() === state.shortcode &&
       (state.type !== reelType || !getViewerActionGroup(state.action) || isInViewport(state.action));
+  }
+
+  function getLocationShortcode() {
+    return getReelShortcode(location.href) || getPhotoPostShortcode(location.href);
+  }
+
+  // A Reel opened from a profile grid shows at /p/<shortcode>/, so a /p/ page
+  // can hold a Reel or photos. Its permalink tells the two apart.
+  function getViewerPosts(container) {
+    if (activePost?.type !== photoType) return activePost ? [activePost] : [];
+    const { shortcode } = activePost;
+    // One selector query skips the full Reel search on photo posts.
+    const hasReelLink = reelsEnabled &&
+      container.querySelector(`a[href*="/reel/${shortcode}/"], a[href*="/reels/${shortcode}/"]`);
+    return [
+      hasReelLink && { type: reelType, shortcode },
+      photosEnabled && activePost
+    ].filter(Boolean);
   }
 
   function getViewerActionGroup(action) {
@@ -368,7 +386,10 @@
       /\p{Decimal_Number}/u.test(sibling.textContent);
     const anchor = viewerGroup || (count ? sibling : wrapper);
     if (state.button?.previousElementSibling === anchor) return null;
-    return { state, anchor, size: (viewerGroup || action).getBoundingClientRect() };
+    // Read the layout size: Instagram scales dialogs while they open, and a
+    // transformed box would size the button too large.
+    const measured = viewerGroup || action;
+    return { state, anchor, size: { width: measured.offsetWidth, height: measured.offsetHeight } };
   }
 
   function insertButton({ state, anchor, size }) {
@@ -458,7 +479,7 @@
 
   function handleNavigation() {
     const reelCode = reelsEnabled && getReelShortcode(location.href);
-    const photoCode = photosEnabled && getPhotoPostShortcode(location.href);
+    const photoCode = (reelsEnabled || photosEnabled) && getPhotoPostShortcode(location.href);
     activePost = reelCode ? { type: reelType, shortcode: reelCode } : null;
     if (photoCode) activePost = { type: photoType, shortcode: photoCode };
     if (reelCode) window.addEventListener('scroll', scanViewerOnScroll, { capture: true, passive: true });
@@ -495,22 +516,31 @@
     dirtyCards.clear();
 
     let viewerAction;
+    let viewerPost;
     if (activePost?.type === photoType) {
-      for (const dialog of document.querySelectorAll(dialogSelector)) {
+      dialogs: for (const dialog of document.querySelectorAll(dialogSelector)) {
         if (main?.contains(dialog)) continue;
-        viewerAction = findPostAction(dialog, activePost, true);
-        if (viewerAction) break;
+        for (const post of getViewerPosts(dialog)) {
+          viewerAction = findPostAction(dialog, post, true);
+          viewerPost = post;
+          if (viewerAction) break dialogs;
+        }
       }
     }
     if (!viewerAction && activePost && main) {
       const hasActiveCard = Array.from(postsByCard.values()).some((state) =>
-        state.card && state.type === activePost.type && state.shortcode === activePost.shortcode
+        state.card && state.shortcode === activePost.shortcode
       );
-      if (!hasActiveCard) viewerAction = findPostAction(main, activePost);
+      for (const post of hasActiveCard ? [] : getViewerPosts(main)) {
+        // On a /p/ page, accept a Reel only when its permalink matches.
+        viewerAction = findPostAction(main, post, post.type !== activePost.type);
+        viewerPost = post;
+        if (viewerAction) break;
+      }
     }
     const viewerCard = viewerAction && viewerAction.closest('article');
     if (viewerAction && (!viewerCard || !postsByCard.has(viewerCard))) {
-      const placement = renderPost(null, activePost, viewerAction, readInlineReel, removedButtons);
+      const placement = renderPost(null, viewerPost, viewerAction, readInlineReel, removedButtons);
       if (placement) placements.push(placement);
     } else {
       clearState(null, removedButtons);
