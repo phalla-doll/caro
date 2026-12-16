@@ -8,8 +8,16 @@ article[data-testid="tweet"].caro-hidden-ad {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  /* Take only the icon's height so the slot never makes X's action bar
+     taller. A taller bar pushes X's Grok icon out of line with the others.
+     The button's hover circle overflows the slot, as X's own buttons do. */
+  height: var(--caro-icon-size);
   margin-left: 2px;
   flex-shrink: 0;
+}
+
+.caro-action-slot > .caro-save-btn {
+  margin: calc((var(--caro-icon-size) - var(--caro-btn-size)) / 2) 0;
 }
 
 .caro-save-btn {
